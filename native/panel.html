@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'">
+<title>PawCoup</title>
+<style>
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,{{FONT}});font-weight:400 800}
+:root{--paper:#f8f8f5;--gold:#efbd4c;--ink:#171714;--dim:#dededb;--line:#d1d1ce;--muted:#60605b;color:var(--ink);background:#eaeaea;font:500 14px Figtree,"Microsoft YaHei UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 3.5%;max-width:1130px;user-select:none}
+button,input{font:inherit;color:inherit;accent-color:var(--ink);cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--paper);border:0;min-height:38px;border-radius:40px;padding:0 15px;white-space:nowrap;transition:background .12s}
+button:hover{background:white}button:active{transform:scale(.97)}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+button:disabled{opacity:.55;cursor:wait}button svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header,footer,.row,.setting,.heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:74px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:8px;font-size:25px;letter-spacing:-.8px;font-weight:700}
+#mark{width:42px;height:42px}#status{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+#status:before{content:'';width:8px;height:8px;background:#aaa9a3;border-radius:50%}#status.on:before{background:#508c68}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,44%);gap:5%;align-items:center;min-height:calc(100vh - 142px);padding:20px 0}
+.stage{text-align:center;min-width:0}.stage h1{font-size:24px;margin:0;letter-spacing:.04em}
+#stage{display:block;width:100%;height:clamp(274px,calc(100vh - 316px),420px);touch-action:none;cursor:pointer}
+#actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:6px}#actions button{font-size:13px;min-height:36px;padding:0 13px}
+#signature,#actions button[aria-pressed=true]{background:var(--gold);font-weight:700}#actions #signature:has(~ button[aria-pressed=true]){background:var(--paper)}
+#signature:hover{background:#f6c75e}
+h2{font-size:17px;margin:0;letter-spacing:.02em}.heading{margin-bottom:13px}
+.heading span,.hint{font-size:12px;color:var(--muted);line-height:1.6}
+#coats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:16px}
+#coats button{display:flex;gap:6px;border-radius:15px;min-height:54px;padding:0 10px 0 5px;font-size:13px;background:#f6f6f3}
+#coats button:hover{background:white}
+#coats button[aria-pressed=true]{background:#fff3d6;box-shadow:inset 0 0 0 2px var(--gold);font-weight:700}
+#coats canvas{width:43px;height:43px;flex:none}
+.setting{font-size:13px;min-height:37px}
+.setting label{cursor:pointer}.setting label[for=scale],.setting label[for=volume]{min-width:49px}
+input[type=range]{flex:1;margin:0 7px}
+output{font-variant-numeric:tabular-nums;width:43px;text-align:right;color:var(--muted)}
+.toggle{appearance:none;width:34px;height:20px;border-radius:20px;background:#c7c7c4;position:relative;cursor:pointer;margin:0}
+.toggle:before{content:'';width:14px;height:14px;position:absolute;left:3px;top:3px;background:white;border-radius:50%;transition:transform .15s}
+.toggle:checked{background:var(--ink)}.toggle:checked:before{transform:translateX(14px)}
+#power{background:var(--ink);color:white;font-size:15px;font-weight:600;width:100%;height:46px;margin-top:12px}
+#power.on{background:var(--gold);color:var(--ink)}#power:hover{filter:brightness(1.18)}
+.hint{text-align:center;margin:10px 0 0}
+footer{min-height:68px;border-top:1px solid var(--line);font-size:13px}
+footer button,.plain{padding:0 13px;min-height:36px;font-size:13px}
+.plain{background:none;padding:0 9px}.plain:hover{background:var(--dim)}
+#hint{position:fixed;z-index:2;bottom:70px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;max-width:90%;font-size:13px;padding:12px 20px;line-height:1.6;border-radius:16px;overflow-wrap:anywhere;box-shadow:0 4px 24px #0001}
+dialog{width:min(90vw,420px);background:var(--paper);color:var(--ink);border:0;border-radius:25px;padding:22px 25px 26px}
+dialog::backdrop{background:#191a1936;backdrop-filter:blur(5px)}
+dialog button{font-size:22px;min-width:34px;min-height:34px;background:var(--dim);padding:0}
+#details{display:grid;gap:10px;line-height:1.65;font-size:13px;overflow-wrap:anywhere}
+#details div{display:flex;justify-content:space-between;gap:12px}
+#details p{text-align:left;margin:4px 0 0;color:var(--muted);user-select:text}
+@media(max-width:835px){
+body{padding:0 2.7%}main{gap:3%;grid-template-columns:minmax(0,1fr) minmax(304px,44%)}
+#coats button{padding:0 7px 0 3px;gap:4px}#coats canvas{width:38px;height:38px}
+.row{gap:4px}footer button{padding:0 9px}.plain{padding:0 7px}#actions button{padding:0 10px}
+}
+@media(max-height:610px){
+header{height:59px}footer{min-height:55px}main{min-height:calc(100vh - 114px);padding:12px 0}
+#coats button{min-height:47px}#coats{margin-bottom:9px}.setting{min-height:32px}
+.heading{margin-bottom:9px}#stage{height:clamp(212px,calc(100vh - 302px),300px)}#power{margin-top:9px;height:40px}.hint{margin-top:7px}
+}
+@media(max-height:540px){
+header{height:51px}footer{min-height:49px}main{min-height:calc(100vh - 100px);padding:8px 0}
+#coats button{min-height:44px}#coats{margin-bottom:6px}.setting{min-height:30px}
+}
+@media(max-width:694px){footer{flex-wrap:wrap;padding:10px 0}main{grid-template-columns:1fr;gap:24px}.stage{max-width:440px;margin:auto;width:100%}}
+#actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:400px;margin:4px auto 0}
+#actions button{padding:0 3px;min-height:32px;font-size:clamp(11px,1.47vw,13px);white-space:nowrap}
+@media(max-width:910px){footer{flex-wrap:wrap;gap:5px;justify-content:center}footer button,.plain{padding-inline:8px}}
+@media(max-height:700px) and (min-height:611px){
+header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(100vh - 123px)}
+#stage{height:clamp(250px,calc(100vh - 306px),378px)}
+}
+@media(max-height:610px){#stage{height:clamp(162px,calc(100vh - 282px),316px)}}
+@media(min-height:701px){#stage{height:clamp(293px,calc(100vh - 337px),420px)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><canvas id="mark" aria-hidden="true"></canvas>PawCoup</div>
+  <div id="status" role="status">正在准备…</div>
+  <button class="plain" data-open="tray"><svg viewBox="0 0 24 24"><path d="M4 14v5h16v-5M12 3v11m-4-4 4 4 4-4"/></svg>收起到托盘</button>
+</header>
+<main>
+  <section class="stage" aria-label="动作预览">
+    <h1 id="animal"></h1>
+    <canvas id="stage" aria-label="用鼠标左右键、中键和滚轮试玩"></canvas>
+    <div id="actions">
+      <button data-action="signature" id="signature"></button>
+      <button data-action="reaction" id="reaction"></button>
+      <button data-action="affection" id="affection"></button>
+      <button data-action="walk" id="walk">走一走</button>
+      <button data-action="roll">前滚翻</button>
+      <button data-action="pawBoth" id="paws">扑爪</button>
+      <button data-action="spinFall">转圈</button>
+      <button data-action="voice" id="voice"></button>
+    </div>
+    <p class="hint" id="guide"></p>
+  </section>
+  <section aria-label="光标设置">
+    <div class="heading"><h2>选择伙伴</h2><span>点击头像切换</span></div>
+    <div id="coats" role="group" aria-label="选择动物"></div>
+    <div class="setting"><label for="scale">大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
+    <div class="setting"><label for="volume">音效</label><input type="range" min="0" max="100" step="5" value="0" id="volume"><output id="vol" for="volume">关闭</output></div>
+    <div class="setting"><label for="point">显示精确点击点</label><input type="checkbox" class="toggle" id="point" checked></div>
+    <div class="setting"><label for="startup">登录 Windows 时自动启用</label><input type="checkbox" class="toggle" id="startup"></div>
+    <button id="power" disabled>启用系统光标</button>
+    <p class="hint">按 Ctrl + Alt + F10 或关闭窗口恢复系统光标</p>
+  </section>
+</main>
+<footer>
+ <nav class="row" aria-label="本地网站">
+   <button data-open="play">互动乐园 ↗</button>
+   <button data-open="sheet">动作图鉴 ↗</button>
+   <button data-open="rig">骨骼演示 ↗</button>
+   <button data-open="album">表情贴纸 ↗</button>
+ </nav>
+ <div class="row">
+   <button data-open="record" title="仅录制角色动画，不录屏"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 11 6-4v10l-6-4"/></svg>录制 GIF</button>
+   <button class="plain" id="statsBtn">互动足迹</button>
+   <button class="plain" id="gestBtn">手势规则</button>
+   <button class="plain" data-open="files">指针文件</button>
+ </div>
+</footer>
+<div id="hint" role="status" hidden></div>
+<dialog id="info" aria-labelledby="infoTitle">
+ <div class="heading"><h2 id="infoTitle"></h2><form method="dialog"><button aria-label="关闭" autofocus>×</button></form></div>
+ <div id="details"></div>
+</dialog>
+<script>{{FORMS}}</script>
+<script>{{PIXELS}}</script>
+<script>{{RIG}}</script>
+<script>{{STRUCTURE}}</script>
+<script>{{SCULPT}}</script>
+<script>{{PAINT}}</script>
+<script>{{MOTION}}</script>
+<script>{{RENDERER}}</script>
+</body>
+</html>

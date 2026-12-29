@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>PawCoup · 动物光标</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='7' cy='17' r='5'/%3E%3Ccircle cx='15' cy='8' r='5'/%3E%3Ccircle cx='27' cy='9' r='5'/%3E%3Ccircle cx='34' cy='19' r='5'/%3E%3Cpath d='M6 31Q19 3 33 31Q33 40 20 36Q6 40 6 31'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="fonts/figtree.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="forms.js"></script>
+  <script defer src="pixels.js"></script>
+  <script defer src="rig.js"></script>
+  <script defer src="structure.js"></script>
+  <script defer src="sculpt.js"></script>
+  <script defer src="paint.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="stickers.js"></script>
+  <script defer src="album.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<div id="studio">
+  <header>
+    <a id="brand" href="#play" aria-label="PawCoup 互动乐园">
+      <svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor">
+        <g transform="rotate(-12 24 24)">
+          <ellipse cx="7.5" cy="20" rx="5.2" ry="7" transform="rotate(-20 7.5 20)"/>
+          <ellipse cx="18" cy="11" rx="5.6" ry="7.8"/>
+          <ellipse cx="31" cy="11.5" rx="5.6" ry="7.8" transform="rotate(12 31 11.5)"/>
+          <ellipse cx="40.5" cy="21" rx="5" ry="6.8" transform="rotate(24 40.5 21)"/>
+          <path d="M9 33Q18 18 24 20Q32 19 39 33C43 41 36 47 29 44Q24 42 19 44C11 47 5 40 9 33"/>
+        </g>
+      </svg>
+      <span>PawCoup</span>
+    </a>
+    <div role="group" aria-label="选择动物" id="animals"></div>
+    <nav aria-label="视图">
+      <a href="#play">互动<span>乐园</span></a>
+      <a href="#sheet">动作<span>图鉴</span></a>
+      <a href="#expressions">表情<span>贴纸</span></a>
+    </nav>
+    <div id="tabs" role="group" aria-label="方形展示模式" hidden>
+      <button data-tab="play">互动乐园</button>
+      <button data-tab="sheet">动作图鉴</button>
+      <button data-tab="rig">骨骼演示</button>
+    </div>
+    <div id="options">
+      <div id="audio">
+        <button id="sound" class="icon" aria-label="开启音效" aria-pressed="false" title="音效">
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/>
+            <path class="sound-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+            <path class="sound-off" d="m16 10 5 5m0-5-5 5"/>
+          </svg>
+        </button>
+        <div id="volume"><input type="range" id="vol" min="0" max="100" value="45" aria-label="音量"></div>
+      </div>
+      <button id="square" class="icon" aria-label="方形展示" title="方形展示" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path class="expand" d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/>
+          <path class="collapse" d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="view-play">
+    <div id="field" tabindex="0" aria-label="互动区，可拖动线球和便笺，滚轮团身前滚翻，轻摇触发招牌动作，点线球或按 R 看小剧场，长按空白处或按 H 撒娇">
+      <canvas id="live"></canvas>
+      <div id="files"></div>
+      <div id="menu" role="menu" hidden></div>
+      <section id="note" hidden>
+        <div><button class="icon" aria-label="关闭">×</button><strong></strong></div>
+        <p></p>
+      </section>
+      <span id="hint"></span>
+    </div>
+    <div id="moves" role="group" aria-label="演示动作"></div>
+  </main>
+
+  <main id="view-expressions" hidden>
+    <section class="portrait">
+      <div id="album-heading">
+        <p id="album-name"></p>
+        <h1 id="album-title"></h1>
+      </div>
+      <button id="album-stage" title="播放或暂停表演" aria-label="播放表演">
+        <canvas id="album-preview"></canvas>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L20 12L7 20Z"/><path d="M8 5V19M16 5V19"/></svg>
+      </button>
+      <div id="album-controls">
+        <button id="album-still" title="播放时保存精选帧，暂停可自选画面，512 × 512 透明 PNG">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/></svg>保存贴纸
+        </button>
+        <button id="album-loop" title="保存可循环的透明 WebP 动图">保存动图</button>
+        <button id="album-open">逐帧查看<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+      </div>
+      <span id="album-status" role="status"></span>
+    </section>
+    <section class="collection" aria-label="贴纸集">
+      <div id="album-tabs" role="group" aria-label="表情系列">
+        <button data-series="reaction">小剧场</button>
+        <button data-series="affection">撒娇</button>
+        <button data-series="signature">招牌动作</button>
+        <button data-series="sit">日常</button>
+      </div>
+      <div id="album-cast" role="group" aria-label="选择贴纸"></div>
+    </section>
+  </main>
+
+  <main id="view-sheet" hidden>
+    <div id="player">
+      <div id="pose"><canvas id="view" tabindex="0" aria-label="角色转台，拖动可旋转，点击可播放或暂停"></canvas><span id="turn-hint">左右拖动查看任意角度</span></div>
+      <div id="tools">
+        <div id="clips" role="group" aria-label="动画片段"></div>
+        <div id="transport">
+          <button class="icon" id="prev" aria-label="上一帧"><svg viewBox="0 0 24 24"><path d="M15 6 9 12l6 6"/></svg></button>
+          <button class="icon" id="run" aria-label="暂停">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path class="playing" d="M8 6h2v12H8zM15 6h2v12h-2z"/><path class="paused" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="icon" id="next" aria-label="下一帧"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          <output id="frame" for="scrub"></output>
+          <button id="sticker" aria-label="保存贴纸" title="将当前角度和表情保存为 512 × 512 透明 PNG">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>保存贴纸</span>
+          </button>
+          <input id="scrub" type="range" value="0" min="0" max="31" aria-label="逐帧浏览">
+        </div>
+        <div id="dirs" role="group" aria-label="朝向"></div>
+        <div id="extra">
+          <div id="speed" role="group" aria-label="播放速度"></div>
+          <div id="layers">
+            <button id="bones" aria-pressed="false">显示骨骼</button>
+            <button id="silhouette" aria-pressed="false" title="关闭白边和颜色，检查外轮廓">剪影</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="rows"></div>
+  </main>
+  <main id="sq-sheet" hidden>
+    <div id="sq-clips"></div>
+    <section id="sq-one" hidden>
+      <div><h2></h2><button>全部动作</button></div>
+      <canvas></canvas>
+    </section>
+  </main>
+  <main id="sq-rig" hidden></main>
+</div>
+<noscript>请在启用 JavaScript 的浏览器中打开此页面。</noscript>
+</body>
+</html>

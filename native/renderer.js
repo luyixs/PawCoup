@@ -1,0 +1,487 @@
+(() => {
+  'use strict';
+  // The native host sends virtual desktop coordinates. No DOM events are synthesized in other apps.
+  const $ = (id) => document.getElementById(id),
+    host = chrome.webview,
+    send = (s) => host.postMessage(s);
+  window.onerror = (m, s, l) => send('error ' + l + ' ' + m);
+  const stage = $('stage'),
+    paint = stage.getContext('2d'),
+    surface = document.createElement('canvas');
+  const ctx = surface.getContext('2d', { willReadFrequently: true }),
+    TAU = 2 * Math.PI;
+  const animals = PawRig.ANIMALS,
+    ids = Object.keys(animals);
+  const steps = {
+    panda: '慢走',
+    redpanda: '轻跑',
+    beaver: '踱步',
+    rabbit: '蹦跳',
+    hamster: '碎步',
+    teddy: '小跑',
+    pig: '散步',
+    duck: '摇摆走',
+    chick: '碎步',
+  };
+  let pixels = null,
+    limit = 0,
+    active = false,
+    config = { coat: ids[0], scale: 100, point: true, volume: 0 };
+  let controller = null,
+    last = null,
+    dragOrigin = null,
+    dragging = false,
+    pulses = [],
+    fade = 0;
+  let clip = 'signature',
+    demoRoll = null,
+    pending = '',
+    start = 0,
+    shown = true,
+    bubble = null,
+    noteTimer;
+  const modes = [...document.querySelectorAll('[data-action]')];
+  const select = (id) => {
+    PawRig.coat = id;
+    PawClips.animal = id;
+  };
+  const characterScale = () => animals[PawRig.animal].scale || 1;
+  function drawSample(g, name, phase, x, y, k, heading) {
+    const pose = PawClips.clips[name].pose(phase);
+    pose.root.yaw += heading;
+    PawRig.draw(g, pose, { x, y, scale: k * characterScale() });
+  }
+  function drawIcon(cv, id) {
+    select(id);
+    cv.width = cv.height = 144;
+    drawSample(cv.getContext('2d'), 'sit', 0.36, 72, 120, id === 'rabbit' ? 1.08 : 1.26, -0.16);
+  }
+  const icons = ids.map((id) => {
+    const button = document.createElement('button'),
+      icon = document.createElement('canvas');
+    button.dataset.coat = id;
+    button.title = animals[id].signature;
+    icon.setAttribute('aria-hidden', 'true');
+    drawIcon(icon, id);
+    button.append(icon, animals[id].label);
+    button.onclick = () => send('coat ' + id);
+    $('coats').append(button);
+    return button;
+  });
+  drawIcon($('mark'), ids[0]);
+  function configUI(msg) {
+    if (config.coat !== msg.coat || !start) {
+      reset();
+      chooseClip('signature');
+    }
+    config = msg;
+    active = msg.active;
+    select(msg.coat);
+    const id = msg.coat,
+      animal = animals[id],
+      wings = id === 'duck' || id === 'chick';
+    icons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coat === id)));
+    $('animal').textContent = animal.label;
+    $('voice').textContent = animal.voice;
+    $('signature').textContent = animal.signature;
+    $('reaction').textContent = animal.reaction;
+    $('affection').textContent = animal.affection;
+    $('walk').textContent = steps[id];
+    $('paws').textContent = wings ? '展翅' : id === 'pig' ? '抬蹄' : '挥爪';
+    $('guide').textContent = '轻摇鼠标，看看' + animal.label + '怎么' + animal.signature;
+    $('percent').textContent = msg.scale + '%';
+    $('vol').textContent = msg.volume ? msg.volume + '%' : '关闭';
+    $('scale').value = msg.scale;
+    $('volume').value = msg.volume;
+    $('point').checked = msg.point;
+    $('startup').checked = msg.startup;
+    $('status').textContent = active ? '系统光标已启用' : '预览中 · 系统光标未更改';
+    $('status').classList.toggle('on', active);
+    $('power').textContent = active ? '恢复系统光标' : '启用系统光标';
+    $('power').classList.toggle('on', active);
+    $('power').disabled = false;
+    if (!active) reset();
+  }
+  function chooseClip(id) {
+    clip = id;
+    pending = '';
+    demoRoll = id === 'roll' ? PawClips.rollTrack() : null;
+    start = performance.now();
+    for (const b of modes) b.setAttribute('aria-pressed', String(b.dataset.action === clip));
+  }
+  function sound(kind, level = 1) {
+    if (kind && config.volume) PawSound.play(config.coat, kind, config.volume * 0.01 * level);
+  }
+  const effects = {
+    spinFall: 'fall',
+    signature: 'special',
+    reaction: 'special',
+    affection: 'special',
+    stretch: 'drag',
+    roll: 'roll',
+    sleep: 'sleep',
+  };
+  function playDemo(id) {
+    if (demoRoll && id === 'roll') {
+      pending = '';
+      demoRoll.push(performance.now());
+    } else if (demoRoll?.tucked) pending = id;
+    else chooseClip(id);
+    if (active) send('action ' + id);
+    else sound(id === 'voice' ? 'voice' : id.startsWith('paw') ? 'hit' : effects[id]);
+  }
+  for (const b of modes) b.onclick = () => playDemo(b.dataset.action);
+  stage.onpointerdown = (e) => playDemo(e.button === 2 ? 'pawRight' : e.button === 1 ? 'pawBoth' : 'pawLeft');
+  stage.oncontextmenu = (e) => e.preventDefault();
+  stage.onwheel = (e) => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    if (e.deltaX || e.deltaY) playDemo('roll');
+  };
+  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('open ' + b.dataset.open);
+  $('statsBtn').onclick = () => send('stats');
+  $('gestBtn').onclick = () => send('gestures');
+  for (const field of ['point', 'startup'])
+    $(field).onchange = () => send(field + ' ' + Number($(field).checked));
+  for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
+  $('power').onclick = () => {
+    $('power').disabled = true;
+    send(active ? 'off' : 'on');
+  };
+  const previewPose = PawClips.presenter();
+  let previous = -100,
+    lastCursor = -100;
+  // Once live, let the cursor finish first. A second preview draw just
+  // before the next desktop tick can delay the pointer by a whole frame.
+  function preview(now) {
+    if (!active || now - lastCursor > 45) paintPreview(now);
+    requestAnimationFrame(preview);
+  }
+  function paintPreview(now) {
+    if (shown && now - previous >= (active ? 29 : 14)) {
+      if (demoRoll) {
+        const dt = Math.max(0, now - Math.max(start, previous)) * 0.001;
+        demoRoll.advance(Math.min(0.065, dt), now, !!pending);
+        if (pending && demoRoll.canExit) chooseClip(pending);
+      }
+      previous = now;
+      const w = stage.clientWidth,
+        h = stage.clientHeight,
+        dpr = devicePixelRatio;
+      if (stage.width !== Math.round(w * dpr) || stage.height !== Math.round(h * dpr)) {
+        stage.width = Math.round(w * dpr);
+        stage.height = Math.round(h * dpr);
+      }
+      paint.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint.clearRect(0, 0, w, h);
+      const k =
+        Math.min(w / 181, h / (config.coat === 'rabbit' ? 164 : 151), 2.95) *
+        Math.min(1.06, Math.sqrt(config.scale / 100));
+      const x = w / 2,
+        y = h * 0.765;
+      paint.fillStyle = '#dededb';
+      paint.beginPath();
+      paint.ellipse(x, y, w * 0.34, Math.min(h * 0.126, w * 0.13), 0, 0, TAU);
+      paint.fill();
+      let f = Math.max(0, now - start) / (PawClips.clips[clip].duration * 1000);
+      if (clip !== 'idle' && (demoRoll ? demoRoll.done : f >= (clip === 'walk' ? 3 : 1))) {
+        chooseClip('idle');
+        f = 0;
+      }
+      const facing =
+        clip === 'roll'
+          ? -1.13
+          : clip === 'walk'
+            ? -1.76
+            : ['signature', 'reaction', 'affection'].includes(clip)
+              ? -0.15
+              : -0.39;
+      const pose = previewPose(clip, f % 1, facing, now, start, demoRoll);
+      PawRig.draw(paint, pose, { x, y, scale: k * characterScale() });
+    }
+  }
+  requestAnimationFrame(preview);
+  function reset() {
+    controller = null;
+    last = null;
+    dragOrigin = null;
+    dragging = false;
+    pulses = [];
+    fade = 0;
+    bubble = null;
+  }
+  function makeController(x, y, w, h, scale) {
+    const c = PawController.create({ x, y, scale });
+    c.setBounds(w, h);
+    c.on('hit', (hit) => {
+      pulses.push({ ...hit, t: 0, k: scale * (hit.side === 'both' ? 1.4 : 1) });
+      sound('hit');
+    });
+    c.on('voice', () => sound('voice'));
+    c.on('state', (e) => sound(effects[e.state]));
+    return c;
+  }
+  function render(data) {
+    const [seq, now, x, y, w, h, zoom, role, down, edge, wheel, volumePress] = data.slice(1, 13).map(Number);
+    const command = data[13],
+      k = 1.16 * characterScale() * config.scale * 0.01 * zoom * (role === 1 ? 0.72 : 1);
+    if (!controller || last.w !== w || last.h !== h || now - last.t > 500) {
+      reset();
+      controller = makeController(x, y, w, h, k);
+    }
+    const dt = last ? Math.max(0.001, Math.min(0.05, (now - last.t) * 0.001)) : 1 / 60;
+    const c = controller;
+    c.setScale(k);
+    c.setLoading(role === 2);
+    if (!last || last.x !== x || last.y !== y) c.pointerMove(x, y, now);
+    if (edge & 1) {
+      c.press('left', x, y, now);
+      dragOrigin = { x, y, t: now };
+    }
+    if (edge & 2) c.press('right', x, y, now);
+    if (edge & 4) c.press('both', x, y, now);
+    // The host resolves configurable side-button and double-click gestures once.
+    if (!(down & 1)) {
+      if (dragging) c.drop();
+      dragging = false;
+      dragOrigin = null;
+    } else if (dragOrigin && !dragging && Math.hypot(x - dragOrigin.x, y - dragOrigin.y) > 5 * zoom) {
+      dragging = c.grab({ height: 2, dy: 0 });
+    }
+    if (wheel) c.scroll(0, -wheel, now);
+    if (volumePress) c.voice(volumePress === 1 ? 1 : 0.32);
+    if (command && Object.hasOwn(PawClips.clips, command)) c.trigger(command);
+    last = { x, y, t: now, w, h };
+    const f = c.update(dt, now);
+    // Crop around the current pose, independently from the exact OS click coordinate.
+    // Keep ears, wings and any colour sample visible without moving the Windows hotspot.
+    const frame = PawPaint.prepare(f.pose);
+    const box = frame.box;
+    if (bubble) {
+      box.xmin = Math.min(-60, box.xmin);
+      box.xmax = Math.max(60, box.xmax);
+      box.ymin = Math.min(box.ymin, -169);
+    }
+    const size = Math.min(limit, Math.ceil((250 * k) / 8) * 8);
+    // Prevent large DPI settings and the fixed-size host buffer from truncating a pose.
+    f.scale = Math.min(
+      f.scale,
+      (size * 0.5 - 3) / Math.max(box.xmax, -box.xmin),
+      (size * 0.69 - 3) / -box.ymin,
+      (size * 0.31 - 3) / Math.max(1, box.ymax),
+    );
+    Object.assign(f, PawPaint.fit(box, f, w, h, 2));
+    if (surface.width !== size) {
+      surface.width = surface.height = size;
+    }
+    const l = Math.round(f.x - size * 0.5),
+      top = Math.round(f.y - size * 0.69);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.translate(-l, -top);
+    for (const p of pulses) {
+      p.t += dt;
+      const t = Math.min(1, p.t * 2);
+      const r = p.k * (42 - 34 * Math.pow(1 - t, 3));
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, r, r * Math.sin(PawRig.ELEVATION), 0, 0, TAU);
+      ctx.fillStyle = 'rgba(0,0,0,' + 0.07 * (1 - t) + ')';
+      ctx.fill();
+      ctx.lineWidth = 0.5 + 2.5 * (1 - t);
+      ctx.strokeStyle = 'rgba(246,246,243,' + (1 - t) + ')';
+      ctx.stroke();
+    }
+    pulses = pulses.filter((p) => p.t < 0.5);
+    const away =
+      Math.hypot(f.x - x, f.y - y) >
+      (['spinFall', 'signature', 'reaction', 'affection'].includes(f.state) ? 16 : 70);
+    fade += (Number(away) - fade) * (1 - Math.exp(-dt / (away ? 0.1 : 0.06)));
+    if (fade > 0.02)
+      for (const [r, a] of [
+        [7.5, 0.1],
+        [6, 0.18],
+        [4.5, 0.32],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fillStyle = 'rgba(60,60,58,' + a * fade + ')';
+        ctx.fill();
+      }
+    frame.draw(ctx, { x: f.x, y: f.y, scale: f.scale });
+    if (bubble) {
+      if (now > bubble.until) bubble = null;
+      else {
+        // Place the colour sample in the same coordinates as the fitted pose.
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.translate(-l, -top);
+        const k = f.scale;
+        const bw = 118 * k,
+          bh = 32 * k,
+          bx = f.x - bw * 0.5,
+          by = f.y - 168 * k;
+        ctx.beginPath();
+        ctx.moveTo(bx + 10 * k, by);
+        ctx.arcTo(bx + bw, by, bx + bw, by + bh, 10 * k);
+        ctx.arcTo(bx + bw, by + bh, bx, by + bh, 10 * k);
+        ctx.arcTo(bx, by + bh, bx, by, 10 * k);
+        ctx.arcTo(bx, by, bx + bw, by, 10 * k);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(252,252,249,.94)';
+        ctx.fill();
+        ctx.lineWidth = 1.4 * k;
+        ctx.strokeStyle = 'rgba(9,9,8,.55)';
+        ctx.stroke();
+        const sw = 16 * k;
+        ctx.beginPath();
+        ctx.arc(bx + bh * 0.5, by + bh * 0.5, sw * 0.5, 0, TAU);
+        ctx.fillStyle = bubble.fill;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(9,9,8,.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#090908';
+        ctx.font = '600 ' + 13.5 * k + 'px Figtree,"Microsoft YaHei UI",sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(bubble.text, bx + bh * 0.5 + sw * 0.5 + 7 * k, by + bh * 0.5 + 0.5);
+        ctx.textBaseline = 'alphabetic';
+        ctx.restore();
+      }
+    }
+    // Canvas stores unassociated RGBA. UpdateLayeredWindow needs premultiplied BGRA.
+    const bytes = ctx.getImageData(0, 0, size, size).data;
+    for (let i = 0, n = 0; n < bytes.length; n += 4, i++) {
+      const a = bytes[n + 3];
+      pixels[i] = !a
+        ? 0
+        : a === 255
+          ? 0xff000000 | (bytes[n] << 16) | (bytes[n + 1] << 8) | bytes[n + 2]
+          : (a << 24) |
+            (Math.round((bytes[n] * a) / 255) << 16) |
+            (Math.round((bytes[n + 1] * a) / 255) << 8) |
+            Math.round((bytes[n + 2] * a) / 255);
+    }
+    send(['frame', seq, l, top, size, f.state].join(' '));
+    lastCursor = performance.now();
+    if (active) paintPreview(lastCursor);
+  }
+  host.addEventListener('sharedbufferreceived', (e) => {
+    pixels = new Uint32Array(e.getBuffer());
+    limit = Math.floor(Math.sqrt(pixels.length));
+    send('ready');
+  });
+  host.addEventListener('message', ({ data }) => {
+    try {
+      if (typeof data === 'object') configUI(data);
+      else if (data.startsWith('draw ')) render(data.split(' '));
+      else if (data === 'hide') reset();
+      else if (data === 'tray') shown = false;
+      else if (data === 'show') shown = true;
+      else if (data.startsWith('note ')) {
+        clearTimeout(noteTimer);
+        $('hint').textContent = data.slice(5);
+        $('hint').hidden = false;
+        noteTimer = setTimeout(() => {
+          $('hint').hidden = true;
+        }, 4500);
+      } else if (data.startsWith('gestures ')) gestures(data.split(' ').slice(1));
+      else if (data.startsWith('color ')) {
+        const hex = data.slice(6);
+        const r = parseInt(hex.slice(0, 2), 16),
+          g = parseInt(hex.slice(2, 4), 16),
+          b = parseInt(hex.slice(4, 6), 16);
+        bubble = {
+          text: '#' + hex,
+          fill: 'rgb(' + r + ',' + g + ',' + b + ')',
+          until: (last?.t ?? 0) + 2400,
+        };
+      } else if (data.startsWith('stats ')) showStats(data.slice(6));
+    } catch (e) {
+      send('error ' + e.message);
+    }
+  });
+  function describe(id) {
+    const a = animals[config.coat];
+    const limb = config.coat === 'duck' || config.coat === 'chick' ? '翅' : config.coat === 'pig' ? '蹄' : '爪';
+    return (
+      {
+        idle: '待机',
+        walk: steps[config.coat],
+        run: '快跑',
+        sit: '坐下',
+        lieDown: '趴下',
+        sleep: '睡觉',
+        wake: '醒来',
+        voice: a.voice,
+        roll: '团身前滚翻',
+        stretch: '伸展',
+        signature: a.signature,
+        reaction: a.reaction,
+        affection: a.affection,
+        spinFall: '转圈',
+        loading: '等待',
+        pawLeft: '左' + limb,
+        pawRight: '右' + limb,
+        pawBoth: '双' + limb,
+      }[id] || id
+    );
+  }
+  function details(title, rows, lines) {
+    const el = $('details');
+    el.replaceChildren();
+    $('infoTitle').textContent = title;
+    for (const [label, value] of rows) {
+      const div = document.createElement('div'),
+        strong = document.createElement('strong');
+      strong.textContent = value;
+      div.append(label, strong);
+      el.append(div);
+    }
+    for (const line of lines) {
+      const p = document.createElement('p');
+      p.textContent = line;
+      el.appendChild(p);
+    }
+    $('info').showModal();
+  }
+  function gestures([dbl, back, next]) {
+    details(
+      '手势规则',
+      [
+        ['左键双击', describe(dbl)],
+        ['侧键 1', describe(back)],
+        ['侧键 2', describe(next)],
+        ['按住中键半秒', '取色并复制 HEX'],
+        ['滚动滚轮', '翻滚'],
+        ['轻摇鼠标', describe('signature')],
+      ],
+      [
+        '从托盘菜单可切换工作、日常和摸鱼配置。',
+        '将侧键 2 设为 xb2=reaction 可播放「' +
+          describe('reaction') +
+          '」，设为 xb2=affection 可播放「' +
+          describe('affection') +
+          '」。',
+        '已重新读取 %LOCALAPPDATA%\\PawCoupLocal\\gestures.txt。修改后再次打开此窗口即可更新。',
+      ],
+    );
+  }
+  function showStats(json) {
+    const d = JSON.parse(json);
+    const poses = d.poses.split(',').filter(Boolean);
+    details(
+      '互动足迹',
+      [
+        ['互动天数', d.days + ' 天'],
+        ['启用次数', d.sessions + ' 次'],
+        ['陪伴时长', d.activeMin + ' 分钟'],
+        ['点击与滚轮', d.clicks + ' 次点击 · ' + d.wheel + ' 次滚动'],
+        ['中键取色', d.picks + ' 次'],
+        ['录制 GIF', d.gifs + ' 段'],
+        ['动作图鉴', poses.length + ' / ' + Object.keys(PawClips.clips).length],
+      ],
+      [poses.length ? poses.map(describe).join(' · ') : '启用后，试试点击和滚动。', '统计只保存在这台电脑上。'],
+    );
+  }
+  send('loaded ' + ids.join(','));
+})();

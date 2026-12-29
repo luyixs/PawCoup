@@ -1,0 +1,22 @@
+{
+  "name": "pawcoup",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Nine procedurally animated animal cursors for Windows and an offline animation studio.",
+  "scripts": {
+    "build:skin": "node art/studio/compile.cjs",
+    "test": "node art/studio/compile.cjs --check && node checks/continuity.cjs && node checks/acting.cjs && node checks/locomotion.cjs && node check-site.cjs && node checks/silhouettes.cjs && node checks/cursors.cjs",
+    "test:full": "node checks/continuity.cjs --full && node checks/silhouettes.cjs --full",
+    "motion": "node checks/motion-preview.cjs",
+    "bench": "node checks/render-bench.cjs",
+    "cursors": "node export.cjs",
+    "preview": "node preview.cjs",
+    "gallery": "node preview.cjs --gif --reactions --affection --focus --reel",
+    "stickers": "node stickers.cjs",
+    "stickers:check": "node stickers.cjs --verify"
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2",
+    "assemblyscript": "0.28.8"
+  }
+}
