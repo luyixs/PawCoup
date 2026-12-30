@@ -140,6 +140,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
  <div class="heading"><h2 id="settingsTitle">设置中心</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
  <nav aria-label="设置分类">
    <button data-page="mapping">手势</button><button data-page="exclusions">退避名单</button><button data-page="shortcut">热键</button>
+   <button data-page="scenes">场景配置</button>
  </nav>
  <div id="mapping" data-section>
    <label class="pair">左键双击<select id="double"></select></label>
@@ -160,6 +161,15 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
    <p>启用期间按此组合键，立即恢复系统光标。录制时使用 Ctrl、Alt 或 Shift 搭配字母、数字、F1–F12 或 Pause。按 Esc 取消录制。</p>
    <div class="tools"><select id="keyChoice" aria-label="恢复热键"></select><button id="captureKey">录制</button></div>
    <button class="save" id="saveHotkey">保存热键</button>
+ </div>
+ <div id="scenes" data-section hidden>
+   <p id="currentScene"></p>
+   <div class="tools"><select id="scene" aria-label="场景"></select><button id="applyProfile">切换</button><button id="saveProfile">将当前参数存入所选场景</button></div>
+   <p id="sceneValues"></p>
+   <label><input id="autoProfile" type="checkbox"> 随前台应用自动切换</label>
+   <form id="addRule" class="tools"><input type="text" id="autoName" aria-label="匹配进程名" placeholder="例如 code.exe" maxlength="255" required><select id="autoScene" aria-label="自动场景"></select><button>添加</button></form>
+   <div id="autoRules" class="choices"></div>
+   <button id="saveAuto" class="save">保存自动切换规则</button>
  </div>
  <output id="settingNote" role="status"></output>
 </dialog>

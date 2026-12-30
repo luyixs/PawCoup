@@ -50,7 +50,7 @@ static class Win {
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr state);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder path,ref int size);
-    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState();
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr hwnd,uint flags);
     [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr window);

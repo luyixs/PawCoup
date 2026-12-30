@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Windows.Forms;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -90,7 +91,7 @@ sealed partial class PawCoupApp {
         try{
             switch(p[0]){
                 case "getSettings":
-                    LoadDeny();LoadGestures();NotifyHotkey();
+                    LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();
                     Post("gestures "+rules["double"]+" "+rules["xb1"]+" "+rules["xb2"]);
                     Post("deny "+EncodeList(deny));return true;
                 case "listProcesses":ListProcesses();return true;
@@ -107,11 +108,141 @@ sealed partial class PawCoupApp {
                     var notes=ExistingLines(DenyPath()).Where(line=>line.Trim().Length>0&&!ValidProcess(ProcessLabel(line)));
                     AtomicWrite(DenyPath(),string.Join("\r\n",notes.Concat(names))+"\r\n");
                     deny=names;denyStamp=-501;Post("deny "+EncodeList(deny));break;
+                case "applyProfile":
+                    if(p.Length==2&&profiles.ContainsKey(p[1]))ApplyProfile(p[1]);
+                    return true;
+                case "saveProfile":
+                    if(p.Length!=2||!profiles.ContainsKey(p[1]))return true;
+                    options["profile."+p[1]]=CurrentScene().ToString();
+                    SaveOptions();profiles[p[1]]=CurrentScene();
+                    Post("profileSaved "+p[1]+" "+profiles[p[1]]);break;
+                case "saveAuto":
+                    if(p.Length!=3)return true;
+                    var nextRules=ParseRules(p[2]);
+                    options["auto"]=p[1]=="1"?"1":"0";
+                    options["rules"]=p[2];
+                    SaveOptions();
+                    autoProfileRules=nextRules;autoProfileEnabled=p[1]=="1";
+                    if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
+                    lastProcess=null;denyStamp=-501;SendProfiles();break;
                 case "saveHotkey":if(p.Length==2)SaveHotkey(p[1]);break;
                 default:return false;
             }
             Post("settingNote 已保存。");
         }catch(Exception e){Post("settingNote 未保存 · "+e.Message);}
         return true;
+    }
+    sealed class Scene {
+        public readonly int Scale,Volume;
+        public readonly bool Point;
+        public Scene(int s,int v,bool p){Scale=s;Volume=v;Point=p;}
+        public override string ToString(){return Scale+","+Volume+","+(Point?"1":"0");}
+        public static Scene Parse(string value){
+            var fields=value.Split(',');
+            int s,v;
+            if(fields.Length!=3||!int.TryParse(fields[0],out s)||s<45||s>150||
+                !int.TryParse(fields[1],out v)||v<0||v>100||(fields[2]!="0"&&fields[2]!="1"))
+                throw new FormatException("场景参数无效");
+            return new Scene(s,v,fields[2]=="1");
+        }
+    }
+    readonly Dictionary<string,Scene> profiles=new Dictionary<string,Scene>{
+        {"work",new Scene(80,0,true)},{"daily",new Scene(100,0,true)},{"play",new Scene(115,55,false)}
+    };
+    Scene baseline;
+    string lastProcess,autoAppliedProfile;
+    bool autoProfileEnabled;
+    Dictionary<string,string> autoProfileRules=new Dictionary<string,string>();
+    Scene CurrentScene(){return new Scene(scale,volume,point);}
+    Dictionary<string,string> ParseRules(string raw){
+        var map=new Dictionary<string,string>();
+        if(raw=="")return map;
+        foreach(string item in raw.Split('|')){
+            var pair=item.Split(',');
+            string proc=ProcessLabel(Uri.UnescapeDataString(pair[0]));
+            if(pair.Length!=2||!ValidProcess(proc)||!profiles.ContainsKey(pair[1]))
+                throw new FormatException("请填写进程名并选择场景。");
+            map[proc]=pair[1];
+        }
+        return map;
+    }
+    void LoadProfiles(){
+        baseline=CurrentScene();
+        foreach(string name in profileNames)
+            if(options.ContainsKey("profile."+name))try{profiles[name]=Scene.Parse(options["profile."+name]);}catch(FormatException){}
+        try{
+            autoProfileRules=ParseRules(Option("rules",""));
+            autoProfileEnabled=Option("auto","0")=="1";
+        }catch(FormatException){}
+    }
+    void SendProfiles(){
+        Post("profiles "+(autoAppliedProfile??baseProfile)+" "+string.Join("|",profileNames.Select(n=>profiles[n].ToString()))
+            +" "+(autoProfileEnabled?"1":"0")+" "+string.Join("|",autoProfileRules.Select(k=>Uri.EscapeDataString(k.Key)+","+k.Value)));
+    }
+    void UpdateProfileChecks(){
+        if(profileItems==null)return;
+        for(int i=0;i<profileItems.Length;i++)profileItems[i].Checked=profileNames[i]==(autoAppliedProfile??baseProfile);
+    }
+    void RememberManual(){
+        if(autoAppliedProfile!=null)baseProfile=autoAppliedProfile;
+        autoAppliedProfile=null;baseline=CurrentScene();
+        UpdateProfileChecks();
+    }
+    void SetScene(Scene next){
+        bool changed=point!=next.Point;
+        scale=next.Scale;volume=next.Volume;point=next.Point;
+        if(enabled&&changed)ReleaseGuard();
+        UpdateProfileChecks();Sync();
+    }
+    void ApplyProfile(string name){
+        if(!ready)return;
+        baseProfile=name;autoAppliedProfile=null;
+        baseline=profiles[name];SetScene(baseline);
+        // The tray can briefly own the foreground. Keep the last sampled app until it changes.
+        WriteSettings();Post("currentProfile "+name);
+    }
+    void CheckAutoProfile(string process){
+        if(lastProcess==process)return;
+        lastProcess=process;
+        string target=null;
+        if(autoProfileEnabled)autoProfileRules.TryGetValue(process,out target);
+        if(autoAppliedProfile==target)return;
+        autoAppliedProfile=target;
+        SetScene(target==null?baseline:profiles[target]);
+        Post("currentProfile "+(target??baseProfile));
+    }
+
+    readonly ToolStripMenuItem partners=new ToolStripMenuItem("切换伙伴");
+    readonly ToolStripMenuItem performancesMenu=new ToolStripMenuItem("快捷表演");
+    readonly Dictionary<string,string[]> labels=new Dictionary<string,string[]>();
+    void BuildPartners(string[] p){
+        foreach(string entry in p.Skip(1)){
+            var fields=entry.Split('|').Select(Uri.UnescapeDataString).ToArray();
+            if(fields.Length==5&&allCoats.Contains(fields[0]))labels[fields[0]]=fields;
+        }
+        foreach(string name in allCoats){
+            string id=name;
+            var item=new ToolStripMenuItem(labels[id][1],null,delegate{SwitchCoat(id);});
+            item.Tag=id;partners.DropDownItems.Add(item);
+        }
+        foreach(string name in new[]{"signature","reaction","affection","roll"}){
+            string key=name;
+            performancesMenu.DropDownItems.Add(new ToolStripMenuItem(key,null,delegate{
+                if(!ready)return;
+                if(!enabled)BringBack();
+                Post("perform "+key);
+            }));
+        }
+        UpdatePartners();
+    }
+    void UpdatePartners(){
+        foreach(ToolStripMenuItem item in partners.DropDownItems)item.Checked=(string)item.Tag==coat;
+        var titles=new[]{"招牌动作","小剧场","撒娇","前滚翻"};
+        for(int i=0;i<4;i++)
+            performancesMenu.DropDownItems[i].Text=titles[i]+(i<3?" · "+labels[coat][i+2]:"");
+    }
+    void SwitchCoat(string id){
+        if(!ready||!labels.ContainsKey(id))return;
+        coat=id;action="";UpdatePartners();WriteSettings();Sync();
     }
 }

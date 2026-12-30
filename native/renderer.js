@@ -387,7 +387,14 @@
       } else if (data === 'hotkeyConflict') {
         openSettings('shortcut');
         $('settingNote').textContent = '恢复热键不可用，系统光标未更改。请换键保存后重新启用。';
-      } else if (data.startsWith('hotkey ')) displayHotkey(data.slice(7));
+      } else if (data.startsWith('profileSaved ')) {
+        const [, name, value] = data.split(' ');
+        scenes[name] = value.split(',');
+        $('scene').onchange();
+      } else if (data.startsWith('profiles ')) profiles(data.split(' '));
+      else if (data.startsWith('currentProfile ')) currentScene(data.split(' ')[1]);
+      else if (data.startsWith('perform ')) playDemo(data.split(' ')[1]);
+      else if (data.startsWith('hotkey ')) displayHotkey(data.slice(7));
       else if (data.startsWith('settingNote ')) $('settingNote').textContent = data.slice(12);
       else if (data.startsWith('deny ')) {
         denied = new Set(decodeList(data.slice(5)));
@@ -453,6 +460,52 @@
     }
     $('info').showModal();
   }
+  const sceneNames = { work: '工作', daily: '日常', play: '摸鱼' };
+  const autoRules = new Map();
+  let scenes = {};
+  for (const select of [$('scene'), $('autoScene')])
+    for (const [id, title] of Object.entries(sceneNames)) select.add(new Option(title, id));
+  function currentScene(name) {
+    $('currentScene').textContent = '当前场景 · ' + sceneNames[name];
+  }
+  function profiles([, current, values, enabled, rules]) {
+    currentScene(current);
+    $('scene').value = current;
+    values.split('|').forEach((v, i) => { scenes[Object.keys(sceneNames)[i]] = v.split(','); });
+    $('scene').onchange();
+    $('autoProfile').checked = enabled === '1';
+    autoRules.clear();
+    if (rules) for (const item of rules.split('|')) {
+      const [name, scene] = item.split(',');
+      autoRules.set(decodeURIComponent(name), scene);
+    }
+    showRules();
+  }
+  function showRules() {
+    $('autoRules').replaceChildren();
+    for (const [name, target] of autoRules) {
+      const button = document.createElement('button');
+      button.textContent = name + ' → ' + sceneNames[target] + ' ×';
+      button.onclick = () => { autoRules.delete(name); showRules(); };
+      $('autoRules').append(button);
+    }
+  }
+  $('scene').onchange = () => {
+    const [size, level, dot] = scenes[$('scene').value];
+    $('sceneValues').textContent = '已存大小 ' + size + '% · 音效 ' + level + '% · 点击点' + (dot === '1' ? '开启' : '关闭');
+  };
+  $('applyProfile').onclick = () => send('applyProfile ' + $('scene').value);
+  $('saveProfile').onclick = () => send('saveProfile ' + $('scene').value);
+  $('addRule').onsubmit = (e) => {
+    e.preventDefault();
+    const name = processName($('autoName').value);
+    if (!name) return;
+    autoRules.set(name, $('autoScene').value);
+    $('autoName').value = '';
+    showRules();
+  };
+  $('saveAuto').onclick = () => send('saveAuto ' + Number($('autoProfile').checked) + ' ' +
+    [...autoRules].map(([n, s]) => encodeURIComponent(n) + ',' + s).join('|'));
   const gestureKeys = ['double', 'xb1', 'xb2'];
   function gestures(values) {
     gestureKeys.forEach((id, i) => {
@@ -570,4 +623,8 @@
     );
   }
   send('loaded ' + ids.join(','));
+  send('partners ' + ids.map((id) => {
+    const a = animals[id];
+    return [id, a.label, a.signature, a.reaction, a.affection].map(encodeURIComponent).join('|');
+  }).join(' '));
 })();

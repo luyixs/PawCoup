@@ -44,7 +44,7 @@ sealed partial class PawCoupApp : Form {
     string[] deny=new string[0];
     long denyStamp,lastLeftAt,lastNow,activeMs,statStamp;
     int dblX=-9999,dblY=-9999;
-    string profile="daily";
+    string baseProfile="daily";
     readonly Dictionary<string,string> rules=new Dictionary<string,string>{{"xb1","spinFall"},{"xb2","voice"},{"double","signature"}};
     long midAt;int midX,midY;bool midDone;
     bool recording;long recordStart,recordPrev;int[] recordSrc;
@@ -79,7 +79,7 @@ sealed partial class PawCoupApp : Form {
         if(test||start){Opacity=0;ShowInTaskbar=!test;}
         if(test){StartPosition=FormStartPosition.Manual;Location=new Point(-16300,-16300);}
         Directory.CreateDirectory(data);
-        if(!test){ReadSettings();ReadStats();ReadOptions();}else Directory.CreateDirectory(evidence);
+        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();}else Directory.CreateDirectory(evidence);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;Controls.Add(view);
         if(!test)SetupTray();
         ticks.Tick+=delegate{try{Tick();}catch(Exception ex){Fault(ex);}};
@@ -113,14 +113,14 @@ sealed partial class PawCoupApp : Form {
             // Retiring an animal must not discard the user's size, sound or gesture preferences.
             if(Array.IndexOf(allCoats,parts[0])>=0)coat=parts[0];
             scale=s;volume=v;point=parts[3]=="1";
-            if(parts.Length>=5&&Array.IndexOf(profileNames,parts[4])>=0)profile=parts[4];
+            if(parts.Length>=5&&Array.IndexOf(profileNames,parts[4])>=0)baseProfile=parts[4];
         }catch{}
     }
     void WriteSettings(){
         if(check||!saveOnClose)return;
         try{
             string fresh=prefs+".new";
-            File.WriteAllText(fresh,coat+" "+scale+" "+volume+" "+(point?1:0)+" "+profile);
+            File.WriteAllText(fresh,coat+" "+baseline.Scale+" "+baseline.Volume+" "+(baseline.Point?1:0)+" "+baseProfile);
             if(File.Exists(prefs))File.Replace(fresh,prefs,prefs+".bak");else File.Move(fresh,prefs);
         }catch{}
     }
@@ -191,22 +191,6 @@ sealed partial class PawCoupApp : Form {
             }
         }catch{}
     }
-    // --- profiles: work / daily / play presets for size, sound and exact pointer ---
-    void ApplyProfile(string name){
-        bool oldPoint=point;
-        profile=name;
-        if(name=="work"){scale=80;volume=0;point=true;}
-        else if(name=="play"){scale=115;volume=55;point=false;}
-        else{scale=100;volume=0;point=true;}
-        if(enabled&&point!=oldPoint)ReleaseGuard();
-        UpdateProfileChecks();
-        WriteSettings();Sync();
-        Post("note 已切换配置："+(name=="work"?"工作 · 安静小尺寸":name=="play"?"摸鱼 · 音效大只":"日常")+"。");
-    }
-    void UpdateProfileChecks(){
-        if(profileItems==null)return;
-        for(int i=0;i<profileItems.Length;i++)profileItems[i].Checked=profileNames[i]==profile;
-    }
     void SetMuted(bool on){
         if(muted==on)return;
         muted=on;
@@ -215,13 +199,12 @@ sealed partial class PawCoupApp : Form {
         else Bump("backoff_end");
     }
     void CheckQuiet(){
-        bool want=false;
-        try{int q=Win.SHQueryUserNotificationState();want=q==Win.QUNS_RUNNING_D3D_FULL_SCREEN||q==Win.QUNS_PRESENTATION_MODE;}catch{}
-        if(!want){
-            string proc=Win.ForegroundProcess();
-            if(proc.Length>0&&deny.Contains(ProcessLabel(proc)))want=true;
-        }
-        SetMuted(want);
+        int q;
+        bool want=Win.SHQueryUserNotificationState(out q)==0&&
+            (q==Win.QUNS_RUNNING_D3D_FULL_SCREEN||q==Win.QUNS_PRESENTATION_MODE);
+        string proc=want?"":ProcessLabel(Win.ForegroundProcess());
+        SetMuted(want||deny.Contains(proc));
+        if(!muted)CheckAutoProfile(proc);
     }
     void SetupTray(){
         tray.Icon=Icon;tray.Text="PawCoup · 双击打开";
@@ -230,11 +213,12 @@ sealed partial class PawCoupApp : Form {
         toggle=new ToolStripMenuItem("启用系统光标",null,delegate{ControlChange(!enabled);});
         menu.Items.Add(toggle);
         menu.Items.Add("打开离线网站",null,delegate{Open("play");});
+        menu.Items.Add(partners);menu.Items.Add(performancesMenu);
         var conf=new ToolStripMenuItem("配置");
         profileItems=new ToolStripMenuItem[]{
-            new ToolStripMenuItem("工作 · 安静小尺寸",null,delegate{ApplyProfile("work");}),
+            new ToolStripMenuItem("工作",null,delegate{ApplyProfile("work");}),
             new ToolStripMenuItem("日常",null,delegate{ApplyProfile("daily");}),
-            new ToolStripMenuItem("摸鱼 · 音效大只",null,delegate{ApplyProfile("play");})
+            new ToolStripMenuItem("摸鱼",null,delegate{ApplyProfile("play");})
         };
         foreach(var item in profileItems)conf.DropDownItems.Add(item);
         UpdateProfileChecks();
@@ -346,6 +330,7 @@ sealed partial class PawCoupApp : Form {
             if(p.Length!=2||p[1]!=string.Join(",",allCoats))throw new InvalidDataException("面板与动作引擎的角色列表不匹配。");
             core.PostSharedBufferToScript(shared,CoreWebView2SharedBufferAccess.ReadWrite,"{}");return;
         }
+        if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
         if(p[0]=="ready"){
             ready=true;layer=new Layer();Sync();NotifyHotkey();
             if(check){BeginInvoke(new Action(BeginTest));}
@@ -362,16 +347,17 @@ sealed partial class PawCoupApp : Form {
         if(SettingsMessage(p))return;
         if(p.Length!=2)return;
         switch(p[0]){
-            case "coat":if(Array.IndexOf(allCoats,p[1])>=0)coat=p[1];break;
+            case "coat":SwitchCoat(p[1]);return;
             case "scale":scale=Math.Max(45,Math.Min(150,int.Parse(p[1])));break;
             case "volume":volume=Math.Max(0,Math.Min(100,int.Parse(p[1])));break;
             case "point":
                 point=p[1]=="1";
                 if(enabled)ReleaseGuard();break;
             case "startup":try{Startup=p[1]=="1";}catch(Exception ex){Post("note "+ex.Message);}break;
-            case "action":action=p[1];return;
+            case "action":if(knownActions.Contains(p[1]))action=p[1];return;
             case "open":Open(p[1]);return;
         }
+        if(p[0]=="scale"||p[0]=="volume"||p[0]=="point")RememberManual();
         Sync();
     }
     void ControlChange(bool on){
@@ -397,7 +383,7 @@ sealed partial class PawCoupApp : Form {
             if(lastDay!=today){stats["lastDay"]=today;Bump("days");}
             Bump("sessions");
         }
-        muted=false;
+        muted=false;denyStamp=-501;
         enabled=true;waiting=false;paused=false;action="";ticks.Interval=MotionTick;
     }
     void Lookup(){
@@ -415,6 +401,8 @@ sealed partial class PawCoupApp : Form {
     }
     void Stop(){
         enabled=false;waiting=false;paused=false;muted=false;
+        if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
+        lastProcess=null;
         if(recording){recording=false;recordFrames.Clear();recordDelay.Clear();}
         int mins=(int)(activeMs/60000);if(activeMs%60000>=30000)mins++;
         if(mins>0)Bump("activeMin",mins);
