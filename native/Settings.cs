@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using System.Linq;
 using System.Threading.Tasks;
@@ -91,7 +93,7 @@ sealed partial class PawCoupApp {
         try{
             switch(p[0]){
                 case "getSettings":
-                    LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();
+                    LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();SendTools();SendColors();
                     Post("gestures "+rules["double"]+" "+rules["xb1"]+" "+rules["xb2"]);
                     Post("deny "+EncodeList(deny));return true;
                 case "listProcesses":ListProcesses();return true;
@@ -125,6 +127,15 @@ sealed partial class PawCoupApp {
                     autoProfileRules=nextRules;autoProfileEnabled=p[1]=="1";
                     if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
                     lastProcess=null;denyStamp=-501;SendProfiles();break;
+                case "saveTools":
+                    if(p.Length!=5||!formats.Contains(p[4]))return true;
+                    options["caps"]=p[1];options["ime"]=p[2];options["volumeBadge"]=p[3];options["colorFormat"]=p[4];
+                    SaveOptions();LoadTools();ResetStatus();break;
+                case "copyColor":
+                    int index;
+                    if(p.Length==2&&int.TryParse(p[1],out index)&&index>=0&&index<recent.Count)
+                        CopyColor(recent[index].Substring(0,6));
+                    return true;
                 case "saveHotkey":if(p.Length==2)SaveHotkey(p[1]);break;
                 default:return false;
             }
@@ -244,5 +255,69 @@ sealed partial class PawCoupApp {
     void SwitchCoat(string id){
         if(!ready||!labels.ContainsKey(id))return;
         coat=id;action="";UpdatePartners();WriteSettings();Sync();
+    }
+    static readonly string[] formats={"HEX","RGB","HSL"};
+    readonly List<string> recent=new List<string>();
+    string colorFormat="HEX";
+    bool capsBadge,imeBadge,volumeBadge,querying;
+    bool? capsState,imeState;
+    int statusGeneration;
+    long nextStatus;
+    IntPtr statusWindow;
+    void LoadTools(){
+        capsBadge=Option("caps","0")=="1";imeBadge=Option("ime","0")=="1";
+        volumeBadge=Option("volumeBadge","0")=="1";
+        string chosen=Option("colorFormat","HEX");
+        colorFormat=formats.Contains(chosen)?chosen:"HEX";
+    }
+    void SendTools(){
+        Post("tools "+(capsBadge?1:0)+" "+(imeBadge?1:0)+" "+(volumeBadge?1:0)+" "+colorFormat);
+    }
+    void ResetStatus(){
+        statusGeneration++;statusWindow=IntPtr.Zero;imeState=capsState=null;nextStatus=0;
+    }
+    void PollStatus(long now,int key){
+        if(volumeBadge&&key!=0&&oldVolume!=key)Post("badge 1200 "+(key==1?"音量 ＋":key==2?"音量 －":"切换静音"));
+        if(now<nextStatus||(!capsBadge&&!imeBadge))return;
+        nextStatus=now+160;
+        IntPtr window=Win.GetForegroundWindow();
+        if(window!=statusWindow){
+            statusWindow=window;statusGeneration++;imeState=capsState=null;
+        }
+        if(window==IntPtr.Zero)return;
+        if(capsBadge){
+            bool caps=(Win.GetKeyState(0x14)&1)!=0;
+            if(capsState.HasValue&&capsState.Value!=caps)Post("badge 1200 CAPS "+(caps?"ON":"OFF"));
+            capsState=caps;
+        }
+        if(imeBadge&&!querying)ReadIme(window,statusGeneration);
+    }
+    async void ReadIme(IntPtr window,int generation){
+        querying=true;
+        try{
+            bool? next=await Task.Run(()=>Win.NativeInput(window));
+            if(closing||!enabled||muted||generation!=statusGeneration||Win.GetForegroundWindow()!=window)return;
+            if(next.HasValue&&imeState.HasValue&&imeState!=next)Post("badge 1200 "+(next.Value?"中":"EN"));
+            imeState=next;
+        }catch{imeState=null;}
+        finally{querying=false;}
+    }
+    void SendColors(){Post("colors "+EncodeList(recent));}
+    string FormatColor(string hex){
+        var c=Color.FromArgb(int.Parse(hex,NumberStyles.HexNumber,CultureInfo.InvariantCulture));
+        if(colorFormat=="RGB")return string.Format(CultureInfo.InvariantCulture,"rgb({0}, {1}, {2})",c.R,c.G,c.B);
+        if(colorFormat=="HSL")return string.Format(CultureInfo.InvariantCulture,"hsl({0}, {1:0}%, {2:0}%)",
+            (int)Math.Round(c.GetHue())%360,c.GetSaturation()*100,c.GetBrightness()*100);
+        return "#"+hex;
+    }
+    void CopyColor(string hex){
+        string value=FormatColor(hex);
+        try{
+            Clipboard.SetDataObject(value,true,0,0);
+            Post("badgeColor "+hex+" 2400 "+value);
+            Post("settingNote 已复制 "+value);
+        }catch{
+            Post("note 剪贴板被占用，颜色未复制。");Post("settingNote 剪贴板被占用，请重试。");
+        }
     }
 }

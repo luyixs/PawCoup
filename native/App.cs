@@ -79,7 +79,7 @@ sealed partial class PawCoupApp : Form {
         if(test||start){Opacity=0;ShowInTaskbar=!test;}
         if(test){StartPosition=FormStartPosition.Manual;Location=new Point(-16300,-16300);}
         Directory.CreateDirectory(data);
-        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();}else Directory.CreateDirectory(evidence);
+        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();LoadTools();}else Directory.CreateDirectory(evidence);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;Controls.Add(view);
         if(!test)SetupTray();
         ticks.Tick+=delegate{try{Tick();}catch(Exception ex){Fault(ex);}};
@@ -193,7 +193,7 @@ sealed partial class PawCoupApp : Form {
     }
     void SetMuted(bool on){
         if(muted==on)return;
-        muted=on;
+        muted=on;ResetStatus();
         // Hiding only the drawing layer would leave the application's almost invisible cursor in place.
         if(on){ReleaseGuard();Post("hide");Bump("backoff");}
         else Bump("backoff_end");
@@ -269,9 +269,9 @@ sealed partial class PawCoupApp : Form {
         Win.ReleaseDC(IntPtr.Zero,dc);
         if(c==0xFFFFFFFF){Post("note 取色失败。");return;}
         string hex=(c&0xFF).ToString("X2")+((c>>8)&0xFF).ToString("X2")+((c>>16)&0xFF).ToString("X2");
-        try{Clipboard.SetText("#"+hex);}catch{Post("note 剪贴板被占用，颜色未复制。");}
-        Bump("picks");
-        Post("color "+hex);
+        recent.Insert(0,hex+","+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture));
+        if(recent.Count>8)recent.RemoveAt(8);
+        Bump("picks");CopyColor(hex);SendColors();
     }
     static string Script(string folder,string name){
         // Embed the same authored, offline engine used by the site, without importing its DOM bindings.
@@ -400,6 +400,7 @@ sealed partial class PawCoupApp : Form {
         ack=time.ElapsedMilliseconds;
     }
     void Stop(){
+        ResetStatus();
         enabled=false;waiting=false;paused=false;muted=false;
         if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
         lastProcess=null;
@@ -456,7 +457,8 @@ sealed partial class PawCoupApp : Form {
         }
         int buttons=(Win.GetAsyncKeyState(1)<0?1:0)|(Win.GetAsyncKeyState(2)<0?2:0)|(Win.GetAsyncKeyState(4)<0?4:0);
         edges|=buttons&~oldButtons;oldButtons=buttons;
-        int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:(Win.GetAsyncKeyState(0xAE)<0||Win.GetAsyncKeyState(0xAD)<0)?2:0;
+        int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;
+        PollStatus(now,volumeKey);
         string cmd=action,gesture=null;
         // interaction stats (local only). Gestures come from the user-editable rule table.
         if((edges&(1|2|4))!=0)Bump("clicks");
@@ -470,7 +472,7 @@ sealed partial class PawCoupApp : Form {
             }else{lastLeftAt=now;dblX=p.X-bounds.Left;dblY=p.Y-bounds.Top;}
         }
         if(gesture!=null&&cmd.Length==0){string mapped;if(rules.TryGetValue(gesture,out mapped)&&mapped!="none")cmd=mapped;}
-        // middle-button hold on the spot: pick screen colour, copy HEX, show a bubble
+        // middle-button hold on the spot: pick screen colour, copy the selected format, show a bubble
         int hold=(int)Math.Max(8,8*dpi);
         if((buttons&4)!=0){
             if(midAt==0){midAt=now;midX=p.X;midY=p.Y;midDone=false;}

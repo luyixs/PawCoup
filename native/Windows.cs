@@ -31,6 +31,24 @@ static class Win {
     [DllImport("user32.dll")] static extern IntPtr CreateIconIndirect(ref IconInfo data);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr h);
+    [DllImport("user32.dll")] public static extern short GetKeyState(int key);
+    [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam,uint flags,uint timeout,out UIntPtr result);
+    public static bool? NativeInput(IntPtr window){
+        const uint WM_IME_CONTROL=0x0283,SMTO_ABORTIFHUNG=2;
+        const int IMC_GETCONVERSIONMODE=1,IMC_GETOPENSTATUS=5;
+        try{
+            IntPtr ime=ImmGetDefaultIMEWnd(window);
+            UIntPtr open,mode;
+            if(ime==IntPtr.Zero||SendMessageTimeout(ime,WM_IME_CONTROL,(IntPtr)IMC_GETOPENSTATUS,IntPtr.Zero,
+                SMTO_ABORTIFHUNG,20,out open)==IntPtr.Zero)return null;
+            if(open==UIntPtr.Zero)return false;
+            if(SendMessageTimeout(ime,WM_IME_CONTROL,(IntPtr)IMC_GETCONVERSIONMODE,IntPtr.Zero,
+                SMTO_ABORTIFHUNG,25,out mode)==IntPtr.Zero||mode.ToUInt64()>0xffff)return null;
+            return (mode.ToUInt64()&1)!=0;
+        }catch{return null;}
+    }
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hwnd,int id,uint flags,uint vk);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hwnd,int id);

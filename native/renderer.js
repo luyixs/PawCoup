@@ -257,10 +257,12 @@
     // Keep ears, wings and any colour sample visible without moving the Windows hotspot.
     const frame = PawPaint.prepare(f.pose);
     const box = frame.box;
+    if (bubble && performance.now() >= bubble.until) bubble = null;
     if (bubble) {
-      box.xmin = Math.min(-60, box.xmin);
-      box.xmax = Math.max(60, box.xmax);
-      box.ymin = Math.min(box.ymin, -169);
+      bubble.y = Math.min(-136, box.ymin - 6) - 32;
+      box.xmin = Math.min(-bubble.width / 2 - 2, box.xmin);
+      box.xmax = Math.max(bubble.width / 2 + 2, box.xmax);
+      box.ymin = bubble.y - 2;
     }
     const size = Math.min(limit, Math.ceil((250 * k) / 8) * 8);
     // Prevent large DPI settings and the fixed-size host buffer from truncating a pose.
@@ -309,44 +311,28 @@
       }
     frame.draw(ctx, { x: f.x, y: f.y, scale: f.scale });
     if (bubble) {
-      if (now > bubble.until) bubble = null;
-      else {
-        // Place the colour sample in the same coordinates as the fitted pose.
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.translate(-l, -top);
-        const k = f.scale;
-        const bw = 118 * k,
-          bh = 32 * k,
-          bx = f.x - bw * 0.5,
-          by = f.y - 168 * k;
+      ctx.save();
+      ctx.setTransform(f.scale, 0, 0, f.scale, f.x - l, f.y - top);
+      ctx.translate(-bubble.width / 2, bubble.y);
+      ctx.beginPath();
+      ctx.roundRect(0, 0, bubble.width, 32, 15);
+      ctx.fillStyle = 'rgba(252,252,249,.96)';
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = 'rgba(9,9,8,.46)';
+      ctx.stroke();
+      if (bubble.fill) {
         ctx.beginPath();
-        ctx.moveTo(bx + 10 * k, by);
-        ctx.arcTo(bx + bw, by, bx + bw, by + bh, 10 * k);
-        ctx.arcTo(bx + bw, by + bh, bx, by + bh, 10 * k);
-        ctx.arcTo(bx, by + bh, bx, by, 10 * k);
-        ctx.arcTo(bx, by, bx + bw, by, 10 * k);
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(252,252,249,.94)';
-        ctx.fill();
-        ctx.lineWidth = 1.4 * k;
-        ctx.strokeStyle = 'rgba(9,9,8,.55)';
-        ctx.stroke();
-        const sw = 16 * k;
-        ctx.beginPath();
-        ctx.arc(bx + bh * 0.5, by + bh * 0.5, sw * 0.5, 0, TAU);
+        ctx.arc(16, 16, 8, 0, TAU);
         ctx.fillStyle = bubble.fill;
         ctx.fill();
-        ctx.strokeStyle = 'rgba(9,9,8,.5)';
-        ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = '#090908';
-        ctx.font = '600 ' + 13.5 * k + 'px Figtree,"Microsoft YaHei UI",sans-serif';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(bubble.text, bx + bh * 0.5 + sw * 0.5 + 7 * k, by + bh * 0.5 + 0.5);
-        ctx.textBaseline = 'alphabetic';
-        ctx.restore();
       }
+      ctx.fillStyle = '#191815';
+      ctx.font = badgeFont;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(bubble.text, bubble.fill ? 31 : 13, 16.5);
+      ctx.restore();
     }
     // Canvas stores unassociated RGBA. UpdateLayeredWindow needs premultiplied BGRA.
     const bytes = ctx.getImageData(0, 0, size, size).data;
@@ -401,21 +387,45 @@
         showDenied();
       } else if (data.startsWith('processes ')) showProcesses(decodeList(data.slice(10)));
       else if (data.startsWith('gestures ')) gestures(data.split(' ').slice(1));
-      else if (data.startsWith('color ')) {
-        const hex = data.slice(6);
-        const r = parseInt(hex.slice(0, 2), 16),
-          g = parseInt(hex.slice(2, 4), 16),
-          b = parseInt(hex.slice(4, 6), 16);
-        bubble = {
-          text: '#' + hex,
-          fill: 'rgb(' + r + ',' + g + ',' + b + ')',
-          until: (last?.t ?? 0) + 2400,
-        };
+      else if (data.startsWith('color ')) badge(2400, '#' + data.slice(6), '#' + data.slice(6));
+      else if (data.startsWith('badge ') || data.startsWith('badgeColor ')) {
+        const fields = data.split(' ');
+        const fill = fields.shift() === 'badgeColor' ? '#' + fields.shift() : null;
+        badge(Number(fields.shift()), fields.join(' '), fill);
+      } else if (data.startsWith('colors ')) showColors(decodeList(data.slice(7)));
+      else if (data.startsWith('tools ')) {
+        const values = data.split(' ');
+        toolIds.forEach((id, i) => { $(id).checked = values[i + 1] === '1'; });
+        $('colorFormat').value = values[4];
       } else if (data.startsWith('stats ')) showStats(data.slice(6));
     } catch (e) {
       send('error ' + e.message);
     }
   });
+  const badgeFont = '600 13.5px Figtree,"Microsoft YaHei UI",sans-serif';
+  function badge(duration, text, fill = null) {
+    ctx.save();
+    ctx.font = badgeFont;
+    const width = Math.ceil(ctx.measureText(text).width) + (fill ? 44 : 26);
+    ctx.restore();
+    bubble = { text, fill, width, until: performance.now() + duration };
+  }
+  const toolIds = ['capsBadge', 'imeBadge', 'volumeBadge'];
+  $('saveTools').onclick = () => send(['saveTools', ...toolIds.map((id) => Number($(id).checked)),
+    $('colorFormat').value].join(' '));
+  function showColors(samples) {
+    $('colors').replaceChildren();
+    for (const [i, sample] of samples.entries()) {
+      const [hex, time] = sample.split(',');
+      const b = document.createElement('button');
+      b.style.backgroundColor = '#' + hex;
+      b.title = '#' + hex + ' · ' + time;
+      b.setAttribute('aria-label', '复制 ' + b.title);
+      b.onclick = () => send('copyColor ' + i);
+      $('colors').append(b);
+    }
+    if (!samples.length) $('colors').textContent = '启用光标后，按住中键半秒取色。';
+  }
   function describe(id) {
     const a = animals[config.coat];
     const limb = config.coat === 'duck' || config.coat === 'chick' ? '翅' : config.coat === 'pig' ? '蹄' : '爪';
