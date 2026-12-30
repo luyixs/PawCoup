@@ -141,7 +141,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
  <div class="heading"><h2 id="settingsTitle">设置中心</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
  <nav aria-label="设置分类">
    <button data-page="mapping">手势</button><button data-page="exclusions">退避名单</button><button data-page="shortcut">热键</button>
-   <button data-page="scenes">场景配置</button><button data-page="toolbox">气泡与取色</button>
+   <button data-page="scenes">场景配置</button><button data-page="toolbox">气泡与取色</button><button data-page="rest">休息提醒</button>
  </nav>
  <div id="mapping" data-section>
    <label class="pair">左键双击<select id="double"></select></label>
@@ -180,6 +180,15 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
    <button class="save" id="saveTools">保存设置</button>
    <p>最近取色 · 点击色块按已保存的格式复制</p>
    <div id="colors" class="choices"></div>
+ </div>
+ <div id="rest" data-section hidden>
+   <label class="pair">轻声提醒我休息<select id="breakInterval">
+     <option value="0">关闭</option><option value="30">30 分钟</option><option value="45">45 分钟</option>
+     <option value="60">60 分钟</option><option value="90">90 分钟</option>
+   </select></label>
+   <strong id="breakStatus"></strong>
+   <p>启用光标时累计，退避或锁屏时暂停。伙伴连续睡着 5 分钟后重新计时。跳过只会取消即将到来的这一次提醒。</p>
+   <div class="tools"><button id="resetBreak">重新计时</button><button id="skipBreak">跳过本次</button></div>
  </div>
  <output id="settingNote" role="status"></output>
 </dialog>

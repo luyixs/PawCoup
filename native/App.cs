@@ -79,7 +79,7 @@ sealed partial class PawCoupApp : Form {
         if(test||start){Opacity=0;ShowInTaskbar=!test;}
         if(test){StartPosition=FormStartPosition.Manual;Location=new Point(-16300,-16300);}
         Directory.CreateDirectory(data);
-        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();LoadTools();}else Directory.CreateDirectory(evidence);
+        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();LoadTools();LoadBreak();}else Directory.CreateDirectory(evidence);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;Controls.Add(view);
         if(!test)SetupTray();
         ticks.Tick+=delegate{try{Tick();}catch(Exception ex){Fault(ex);}};
@@ -223,6 +223,9 @@ sealed partial class PawCoupApp : Form {
         foreach(var item in profileItems)conf.DropDownItems.Add(item);
         UpdateProfileChecks();
         menu.Items.Add(conf);
+        breakMenu.DropDownItems.Add("重新计时",null,delegate{ResetBreak(false);});
+        breakMenu.DropDownItems.Add("跳过本次",null,delegate{ResetBreak(true);});
+        menu.Items.Add(breakMenu);BreakStatus(true);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("恢复并退出",null,delegate{Close();});
         tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{BringBack();};tray.Visible=true;
@@ -332,7 +335,7 @@ sealed partial class PawCoupApp : Form {
         }
         if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
         if(p[0]=="ready"){
-            ready=true;layer=new Layer();Sync();NotifyHotkey();
+            ready=true;layer=new Layer();Sync();NotifyHotkey();BreakStatus(true);
             if(check){BeginInvoke(new Action(BeginTest));}
             else ticks.Interval=100;
             if(!check&&auto){ControlChange(true);if(enabled)ToTray();else BringBack();}
@@ -401,6 +404,7 @@ sealed partial class PawCoupApp : Form {
     }
     void Stop(){
         ResetStatus();
+        sleepSinceMs=0;
         enabled=false;waiting=false;paused=false;muted=false;
         if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
         lastProcess=null;
@@ -434,9 +438,14 @@ sealed partial class PawCoupApp : Form {
         if(recording&&now-recordStart>3600&&recordFrames.Count==0){recording=false;Post("note 未捕获到画面，录制已取消。");}
         if(guard!=null)guard.Pulse();
         if(waiting||check)return;
-        if(!muted)activeMs+=now-lastNow;
+        long delta=now-lastNow;
         lastNow=now;
-        if(now-denyStamp>500){denyStamp=now;if(!check)CheckQuiet();}
+        bool wasMuted=muted;
+        if(now-denyStamp>500){denyStamp=now;CheckQuiet();}
+        if(!muted&&!wasMuted){
+            activeMs+=delta;
+            TickBreak(now,delta);
+        }else sleepSinceMs=0;
         if(now-statStamp>60000){statStamp=now;WriteStats();}
         if(muted){wheel=edges=oldButtons=0;ack=now;return;}
         Win.CursorInfo ci=new Win.CursorInfo();ci.size=Marshal.SizeOf(ci);

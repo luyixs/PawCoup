@@ -93,7 +93,7 @@ sealed partial class PawCoupApp {
         try{
             switch(p[0]){
                 case "getSettings":
-                    LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();SendTools();SendColors();
+                    LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();SendTools();SendColors();SendBreak();
                     Post("gestures "+rules["double"]+" "+rules["xb1"]+" "+rules["xb2"]);
                     Post("deny "+EncodeList(deny));return true;
                 case "listProcesses":ListProcesses();return true;
@@ -136,6 +136,13 @@ sealed partial class PawCoupApp {
                     if(p.Length==2&&int.TryParse(p[1],out index)&&index>=0&&index<recent.Count)
                         CopyColor(recent[index].Substring(0,6));
                     return true;
+                case "breakInterval":
+                    int minutes;
+                    if(p.Length!=2||!int.TryParse(p[1],out minutes)||!intervals.Contains(minutes))return true;
+                    options["breakMinutes"]=minutes.ToString();SaveOptions();
+                    breakMinutes=minutes;ResetBreak(false);break;
+                case "resetBreak":ResetBreak(false);return true;
+                case "skipBreak":ResetBreak(true);return true;
                 case "saveHotkey":if(p.Length==2)SaveHotkey(p[1]);break;
                 default:return false;
             }
@@ -319,5 +326,51 @@ sealed partial class PawCoupApp {
         }catch{
             Post("note 剪贴板被占用，颜色未复制。");Post("settingNote 剪贴板被占用，请重试。");
         }
+    }
+    readonly ToolStripMenuItem breakMenu=new ToolStripMenuItem();
+    static readonly int[] intervals={0,30,45,60,90};
+    int breakMinutes;
+    long breakElapsedMs,sleepSinceMs,breakCooldown,lastRemaining=-1;
+    bool skipBreak;
+    void LoadBreak(){
+        if(!int.TryParse(Option("breakMinutes","0"),out breakMinutes)||!intervals.Contains(breakMinutes))
+            breakMinutes=0;
+    }
+    void ResetBreak(bool skip){
+        // Skip silences just the upcoming boundary. Restart begins a full new interval now.
+        if(!skip)breakElapsedMs=0;
+        skipBreak=skip&&breakMinutes!=0;
+        BreakStatus(true);
+    }
+    void SendBreak(){
+        Post("breakInterval "+breakMinutes);
+        BreakStatus(true);
+    }
+    void BreakStatus(bool force){
+        long remaining=Math.Max(0,(breakMinutes*60000L-breakElapsedMs+59999)/60000);
+        if(!force&&lastRemaining==remaining)return;
+        lastRemaining=remaining;
+        string label=breakMinutes==0?"已关闭":(skipBreak?"已跳过本次 · ":"")+"剩余 "+remaining+" 分钟";
+        breakMenu.Text="休息计时 · "+label;
+        breakMenu.Enabled=breakMinutes!=0;
+        if(ready)Post("breakStatus "+label);
+    }
+    void TickBreak(long now,long delta){
+        if(breakMinutes==0)return;
+        if(state!="sleep")sleepSinceMs=0;
+        else if(sleepSinceMs==0)sleepSinceMs=now;
+        else if(now-sleepSinceMs>=300000){
+            if(breakElapsedMs>0)ResetBreak(false);
+            return;
+        }
+        breakElapsedMs+=delta;
+        if(breakElapsedMs>=breakMinutes*60000L){
+            if(!skipBreak&&now>=breakCooldown){
+                if(action.Length==0)action="stretch";
+                Post("badge 4000 伸个懒腰吧");
+                breakCooldown=now+4000;
+            }
+            ResetBreak(false);
+        }else BreakStatus(false);
     }
 }

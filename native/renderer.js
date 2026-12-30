@@ -380,7 +380,11 @@
       } else if (data.startsWith('profiles ')) profiles(data.split(' '));
       else if (data.startsWith('currentProfile ')) currentScene(data.split(' ')[1]);
       else if (data.startsWith('perform ')) playDemo(data.split(' ')[1]);
-      else if (data.startsWith('hotkey ')) displayHotkey(data.slice(7));
+      else if (data.startsWith('breakInterval ')) $('breakInterval').value = data.split(' ')[1];
+      else if (data.startsWith('breakStatus ')) {
+        $('breakStatus').textContent = data.slice(12);
+        $('resetBreak').disabled = $('skipBreak').disabled = data.slice(12) === '已关闭';
+      } else if (data.startsWith('hotkey ')) displayHotkey(data.slice(7));
       else if (data.startsWith('settingNote ')) $('settingNote').textContent = data.slice(12);
       else if (data.startsWith('deny ')) {
         denied = new Set(decodeList(data.slice(5)));
@@ -410,6 +414,9 @@
     ctx.restore();
     bubble = { text, fill, width, until: performance.now() + duration };
   }
+  $('breakInterval').onchange = () => send('breakInterval ' + $('breakInterval').value);
+  $('resetBreak').onclick = () => send('resetBreak');
+  $('skipBreak').onclick = () => send('skipBreak');
   const toolIds = ['capsBadge', 'imeBadge', 'volumeBadge'];
   $('saveTools').onclick = () => send(['saveTools', ...toolIds.map((id) => Number($(id).checked)),
     $('colorFormat').value].join(' '));
