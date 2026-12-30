@@ -62,7 +62,10 @@
     } = r;
     const { fur, shade, cream, dark, pink, nose } = a;
     const [bx, by, bz] = a.body,
-      [hx, hy, hz] = a.head;
+      [hx, hy, hz] = a.localHead || a.head;
+    const paint = a.pigment || ((key, original) => original);
+    const earSize = a.earSize || 1;
+    const earRadius = (dimensions) => earSize === 1 ? dimensions : dimensions.map((n) => n * earSize);
     const s = p.sit,
       k = p.gait,
       f = p.fold,
@@ -523,7 +526,7 @@
       }
       if (bird) {
         // Covered thigh, short hock, tarsus and independently pitched toes.
-        const ochre = duck ? '#ed7f1d' : '#f38f26';
+        const ochre = duck ? paint('dark', '#ed7f1d') : paint('dark', '#f38f26');
         const drum = lerp(hip, knee, 0.41);
         span(hip, lerp(hip, knee, 0.75), thigh, thigh * 1.12, fur, 1, 4.32, 0.94);
         orb(drum, thigh * 0.96, fur, 1, 4.6);
@@ -537,12 +540,12 @@
         const toe = (x, y, z) => add(foot, rot(P(x, y, z)));
         if (duck) {
           // A shallow orange fan merges the three lobes into one web.
-          oval(toe(0, 0.16, 4.6), [6.66, 2.23, 8.3], '#ff8b20', 1, 1.86, 0, rot);
+          oval(toe(0, 0.16, 4.6), [6.66, 2.23, 8.3], paint('dark', '#ff8b20'), 1, 1.86, 0, rot);
           for (const j of [-1, 0, 1]) {
             oval(
               toe(j * 4.48, 0.11, 8.18 - abs(j) * 0.85),
               [3.54, 1.81, 5.83],
-              '#ff911c',
+              paint('dark', '#ff911c'),
               1,
               1.86,
               0,
@@ -593,10 +596,10 @@
           const shoe = add(foot, P(0, -1.12, 4.77 + 1.26 * s));
           for (const j of [-1, 1]) {
             const hoof = add(shoe, rot(P(j * 2.23, 0.39, 1.5)));
-            oval(hoof, [2.89, 4.31 + 1.12 * s, 4.39], j === 1 ? '#a85153' : '#ae595a', 9, 0.51, 0, rot);
+            oval(hoof, [2.89, 4.31 + 1.12 * s, 4.39], j === 1 ? paint('dark', '#a85153') : paint('dark', '#ae595a'), 9, 0.51, 0, rot);
           }
         }
-        if (beaver) oval(add(heel, P(0, -1.8, 3.46)), [9.4, 10.37, 7.5], '#784d3e', -1, 1.9);
+        if (beaver) oval(add(heel, P(0, -1.8, 3.46)), [9.4, 10.37, 7.5], paint('shade', '#784d3e'), -1, 1.9);
         if ((panda || beaver) && sole > 0.05) {
           const footInk = panda ? '#736471' : '#d79a7f';
           const patch = (x, y, z, rx, ry) =>
@@ -672,7 +675,7 @@
       for (const { foot, dir } of feet) {
         bone = 'Foot' + (dir < 0 ? '.L' : '.R');
         const toe = add(foot, P(dir * 0.35, -0.63, 4.64));
-        oval(toe, [4.74, 3.34, 6.45], '#ffae96', 1, 2.43);
+        oval(toe, [4.74, 3.34, 6.45], paint('pink', '#ffae96'), 1, 2.43);
         for (const j of [-1, 1]) oval(add(toe, P(j * 1.56, 0.89, 5.31)), [0.21, 2.32, 1.91], '#d5746b', -1, 0.16);
       }
     }
@@ -709,7 +712,7 @@
       ribbon(
         rings,
         radii,
-        (u) => (u > 0.8 ? '#fff0ce' : Math.floor(u * 6.97) % 2 ? '#eb8834' : '#ffca71'),
+        (u) => (u > 0.8 ? paint('cream', '#fff0ce') : Math.floor(u * 6.97) % 2 ? paint('fur', '#eb8834') : '#ffca71'),
         3,
         (u) => (u < 0.54 ? 'Tail' : 'TailTip'),
         Y,
@@ -733,7 +736,7 @@
           row(along(tip, axis, 4.8), 4.56, 2.32),
           row(along(tip, axis, 5.64), 0),
         ],
-        '#724638',
+        paint('shade', '#724638'),
         3,
         (u) => (u < 0.49 ? 'Tail' : 'TailTip'),
         P(0, cos(p.curl * 1.46), -sin(p.curl * 1.46)),
@@ -779,8 +782,8 @@
           v2 = tail[j + 1],
           v3 = tail[min(j + 2, 12)];
         const mid = add(lerp(v1, v2), times(sub(add(v1, v2), add(v0, v3)), 1 / 16));
-        tube(v1, mid, rr, rr - 0.031, '#e87986', 5, 0.72);
-        tube(mid, v2, rr - 0.031, rr - 0.062, '#e87986', 5, 0.72);
+        tube(v1, mid, rr, rr - 0.031, paint('shade', '#e87986'), 5, 0.72);
+        tube(mid, v2, rr - 0.031, rr - 0.062, paint('shade', '#e87986'), 5, 0.72);
       }
     }
     // The head has its own local space for all face marks, even at oblique camera angles.
@@ -870,7 +873,7 @@
     for (const { dir, base, mid, tip } of ears) {
       bone = 'Ear' + (dir < 0 ? '.L' : '.R');
       if (panda) {
-        egg(mid, [8.21, 8.43, 6.75], dark, 2, 2.9, 0, 0, dir * 0.29, -dir * 0.41);
+        egg(mid, earRadius([8.21, 8.43, 6.75]), dark, 2, 2.9, 0, 0, dir * 0.29, -dir * 0.41);
       } else if (red) {
         // Rounded triangle with a cream perimeter and a smaller inset.
         const end = add(tip, P(dir * 1.08, 1.39, 0));
@@ -890,10 +893,10 @@
           headSpin,
           21,
         );
-        pigment(add(mid, P(dir * 0.42, 0.25, 3.42)), [4.33, 5.52, 3.9], '#78514a', -0.47 * dir, 1.27, dir * 0.34);
+        pigment(add(mid, P(dir * 0.42, 0.25, 3.42)), earRadius([4.33, 5.52, 3.9]), paint('dark', '#78514a'), -0.47 * dir, 1.27, dir * 0.34);
       } else if (beaver) {
-        egg(mid, [5.9, 5.64, 4.32], fur, 2, 2.8, 0, -0.18, dir * 0.31);
-        egg(add(mid, P(dir * 0.64, -0.17, 3.74)), [3.52, 3.33, 2.94], dark, -2, 1, 0, -0.1, dir * 0.3);
+        egg(mid, earRadius([5.9, 5.64, 4.32]), fur, 2, 2.8, 0, -0.18, dir * 0.31);
+        egg(add(mid, P(dir * 0.64, -0.17, 3.74)), earRadius([3.52, 3.33, 2.94]), dark, -2, 1, 0, -0.1, dir * 0.3);
       } else if (bun) {
         const b = onHead(base),
           m = onHead(mid),
@@ -939,19 +942,19 @@
           // of the ear. It cannot slide off or project through a bent tip.
           const fold = dir < 0 ? p.earL : p.earR;
           const velour = fold ? tint(fur, '#c7763f', fold * 0.66 * v) : fur;
-          const section = ring(pt, times(x, w), times(z, d), velour, link);
+          const section = ring(pt, times(x, w * earSize), times(z, d * earSize), velour, link);
           const t = (v - 0.58) / 0.343;
           section.edge = 1 - (0.221 + 0.39 * p.curl) * (1 - t * t);
-          section.lining = color('#ffad94');
+          section.lining = color(paint('pink', '#ffad94'));
           blade.push(section);
         }
         // Keep cheek paint below a folding ear, including while it crosses an eye.
         pinnae.push(blade);
       } else if (ham) {
-        egg(mid, [6.74, 6.63, 4.1], fur, 2, 3.15, 0, 0.08, dir * 0.42, -dir * 0.41);
+        egg(mid, earRadius([6.74, 6.63, 4.1]), fur, 2, 3.15, 0, 0.08, dir * 0.42, -dir * 0.41);
         egg(
           add(mid, P(dir * 0.92, 0, 3.2)),
-          [4.43, 4.57, 2.74],
+          earRadius([4.43, 4.57, 2.74]),
           pink,
           -2,
           1.34,
@@ -1018,8 +1021,8 @@
     if (panda) {
       egg(P(0, mouthY, hz * 0.922), [8.2, 5.6, 3.55], cream, 2, 2.85);
       for (const d of dirs) {
-        pigment(P(d * 11.6, -2.43, hz * 0.78), [7.78, 9.17, 11], '#25222d', d * 0.615, 0.7, d * 0.39);
-        pigment(P(d * 19.78, -8.7, 14.1), [3.51, 1.57, 5.9], '#ffbba6', d * 0.13, 1.44, d * 0.66);
+        pigment(P(d * 11.6, -2.43, hz * 0.78), [7.78, 9.17, 11], paint('dark', '#25222d'), d * 0.615, 0.7, d * 0.39);
+        pigment(P(d * 19.78, -8.7, 14.1), [3.51, 1.57, 5.9], paint('pink', '#ffbba6'), d * 0.13, 1.44, d * 0.66);
       }
     }
     if (red) {
@@ -1034,24 +1037,24 @@
           0.98,
           d * 0.37,
         );
-        pigment(P(d * 9.84, -6.14, 18.6), [2.79, 6.28, 6.16], '#ad4a28', d * 0.436, 1.03, d * 0.39);
-        pigment(P(d * 8.71, -11.87, 16.02), [2.37, 6.27, 5.91], '#ad4a28', -d * 0.793, 0.96, d * 0.41);
+        pigment(P(d * 9.84, -6.14, 18.6), [2.79, 6.28, 6.16], paint('shade', '#ad4a28'), d * 0.436, 1.03, d * 0.39);
+        pigment(P(d * 8.71, -11.87, 16.02), [2.37, 6.27, 5.91], paint('shade', '#ad4a28'), -d * 0.793, 0.96, d * 0.41);
       }
       egg(P(0, -7.04, 18.54), [9.89, 6.47, 4.38], cream, 2, 4.29);
       pigment(P(0, -8.34, 16.51), [9.57, 8.31, 11.74], cream, 0, 1.08);
     }
     if (beaver) {
-      pigment(P(0, -14, 12.8), [24.46, 9.34, 14.95], '#f2cfad', 0, 1.32);
+      pigment(P(0, -14, 12.8), [24.46, 9.34, 14.95], paint('cream', '#f2cfad'), 0, 1.32);
       for (const d of dirs) {
-        pigment(P(d * 16.48, -10.73, 11.3), [10.65, 5.84, 10.64], '#f2cfad', d * 0.33, 1.26, d * 0.39);
-        if (d > 0) egg(P(0, -6.81, 20.67), [11.92, 6.73, 4.67], '#ffe0b7', 2, 2.86);
+        pigment(P(d * 16.48, -10.73, 11.3), [10.65, 5.84, 10.64], paint('cream', '#f2cfad'), d * 0.33, 1.26, d * 0.39);
+        if (d > 0) egg(P(0, -6.81, 20.67), [11.92, 6.73, 4.67], paint('cream', '#ffe0b7'), 2, 2.86);
       }
     }
     if (bun) {
       pigment(P(0, -8.53, hz * 0.83), [7.51, 16.34, 8.89], cream, 0.035, 2.42);
       pigment(P(0, -25.72, 14.36), [34.81, 22.64, 24.3], cream, 0, 2.61);
       for (const d of dirs) {
-        pigment(P(d * 16.61, -8.7, 15.33), [4.25, 1.82, 6.24], '#ffa887', d * 0.07, 1.71, d * 0.42);
+        pigment(P(d * 16.61, -8.7, 15.33), [4.25, 1.82, 6.24], paint('pink', '#ffa887'), d * 0.07, 1.71, d * 0.42);
       }
     }
     if (ham) {
@@ -1093,17 +1096,17 @@
         [1.17, 14.23, 3.63, 0.14],
         [7.51, 16.21, 3.59, -0.34],
       ]) {
-        pigment(P(x, y, 18), [w, w * 0.88, 10], '#ad592e', turn, 1.09);
+        pigment(P(x, y, 18), [w, w * 0.88, 10], paint('shade', '#ad592e'), turn, 1.09);
         pigment(P(x - 1.11, y + 1.64, 18), [w * 1.03, w * 0.97, 10], fur, turn, 1.05);
       }
       egg(P(0, -6.4, 20.53), [12.06, 7.13, 6.83], cream, 2, 2.44);
       for (const d of dirs) {
-        pigment(P(d * 15.1, -5.34, 15.57), [3.49, 1.58, 4.87], '#ef9664', d * 0.086, 1.42, d * 0.43);
+        pigment(P(d * 15.1, -5.34, 15.57), [3.49, 1.58, 4.87], paint('pink', '#ef9664'), d * 0.086, 1.42, d * 0.43);
       }
     }
     if (pig) {
       for (const d of dirs) {
-        pigment(P(d * 17.92, -8.48, 15.01), [5.64, 2.88, 7.13], '#ff868a', d * 0.09, 3.13, d * 0.51);
+        pigment(P(d * 17.92, -8.48, 15.01), [5.64, 2.88, 7.13], paint('pink', '#ff868a'), d * 0.09, 3.13, d * 0.51);
       }
     }
     if (bird) {
@@ -1119,15 +1122,16 @@
           hy + 6.42 - abs(d) * 2.11 + bob,
           -3.6 - bob * 0.85,
         );
-        tuft(root, mid, duck ? 2.74 : 2.97, 3.21);
-        tuft(mid, tip, duck ? 1.54 : 2.35, 2.56);
+        const feather = (pt) => earSize === 1 ? pt : lerp(root, pt, earSize);
+        tuft(root, feather(mid), duck ? 2.74 : 2.97, 3.21);
+        tuft(feather(mid), feather(tip), duck ? 1.54 : 2.35, 2.56);
       }
       for (const d of dirs) {
         const cheek = P(d * (duck ? 17.8 : 15.2), duck ? -8.47 : -6.61, duck ? 14.19 : 13.55);
         pigment(
           cheek,
           duck ? [4.0, 1.93, 6.4] : [4.44, 2.45, 6.8],
-          duck ? '#ffa03f' : '#ff9672',
+          duck ? paint('pink', '#ffa03f') : paint('pink', '#ff9672'),
           d * 0.14,
           2.22,
           d * 0.44,
@@ -1188,7 +1192,7 @@
                     : chick
                       ? -6.61
                       : -7.79;
-        dab(x, y, 5.59 * warm, 2.64 * warm, ham ? '#ff9773' : pig ? '#fa6f77' : '#ff9482', d * 0.066, 2.72);
+        dab(x, y, 5.59 * warm, 2.64 * warm, ham ? paint('pink', '#ff9773') : pig ? paint('pink', '#fa6f77') : paint('pink', '#ff9482'), d * 0.066, 2.72);
         if ((red || bun || beaver) && warm > 0.4) {
           const ink = red ? '#da6551' : '#d36761';
           for (const j of [-1, 0, 1])
@@ -1410,8 +1414,8 @@
     }
     if (panda) {
       const z = hz + 2.7;
-      face(P(0, mouthY + 1.4, z - 0.1), [3.26, 1.99, 1.6], '#281f28', 3);
-      face(P(0, mouthY + 0.57, z + 0.2), [1.9, 1.47, 1.1], '#281f28', 0);
+      face(P(0, mouthY + 1.4, z - 0.1), [3.26, 1.99, 1.6], paint('nose', '#281f28'), 3);
+      face(P(0, mouthY + 0.57, z + 0.2), [1.9, 1.47, 1.1], paint('nose', '#281f28'), 0);
       arc(
         P(0, mouthY + 0.8, z + 0.75),
         P(0, mouthY - 0.5, z + 0.51),
@@ -1479,14 +1483,14 @@
       const snuffle = 0.23 * sin(p.clock * 4) * p.peck + 0.11 * p.stamp;
       const angle = 0.04 + snuffle;
       const sy = -5.67 + 1.24 * p.peck + 1.36 * p.flare;
-      egg(P(0, sy, 23.08), [10.4, 7.09, 5.27], '#ee7984', 2, 1.56, 0, 0.08, 0, angle);
-      egg(P(0, sy + 0.68, 25.46), [9.58, 6.27, 4.02], '#ff8f92', 2, 1.6, 0, 0.08, 0, angle);
+      egg(P(0, sy, 23.08), [10.4, 7.09, 5.27], paint('shade', '#ee7984'), 2, 1.56, 0, 0.08, 0, angle);
+      egg(P(0, sy + 0.68, 25.46), [9.58, 6.27, 4.02], paint('pink', '#ff8f92'), 2, 1.6, 0, 0.08, 0, angle);
       for (const d of dirs) {
         const hole = add(P(0, sy + 0.47, 28.51), frame(0, 0, angle)(P(d * 4.18, 0, 0)));
         face(
           hole,
           [1.69 + 0.14 * p.peck + 0.74 * p.flare, 2.87 + 0.61 * p.flare, 1.22],
-          '#a94550',
+          paint('nose', '#a94550'),
           0,
           angle - 0.14 * d,
           0.22 * d,
@@ -1511,16 +1515,16 @@
     }
     if (ham) {
       if (p.hesitate > 0.46) {
-        face(P(0, -3.82, 24.46), [2.14, 1.45, 1.52], '#db7467', 3);
+        face(P(0, -3.82, 24.46), [2.14, 1.45, 1.52], paint('nose', '#db7467'), 3);
         // A pursed double bend below the nose, like blowing up a balloon.
         for (const y of [-6.32, -8.64])
           arc(P(-0.92, y + 0.99, 24.72), P(2.41, y, 24.87), P(-0.92, y - 1.22, 24.22), 0.53, '#944738', 6);
-      } else smileFace(-4.79, 24.38, 0.77, 3.8, max(p.open, p.chew * 0.5), '#da7c6e');
+      } else smileFace(-4.79, 24.38, 0.77, 3.8, max(p.open, p.chew * 0.5), paint('nose', '#da7c6e'));
     }
     if (dog) {
       const grin = max(p.open, 0.11 * p.gait);
-      face(P(0, -4.38, 26.76), [5.36, 3.83, 2.92], '#311e22', 3);
-      face(P(0, -5.57, 27.29), [3.86, 3.63, 2.36], '#311e22', 0);
+      face(P(0, -4.38, 26.76), [5.36, 3.83, 2.92], paint('nose', '#311e22'), 3);
+      face(P(0, -5.57, 27.29), [3.86, 3.63, 2.36], paint('nose', '#311e22'), 0);
       if (grin > 0.12) {
         face(P(0, -10.5, 25.56), [6.14, 1.1 + 5.55 * grin, 2.43], '#572134', 2);
         // Keep the base of the tongue inside the mouth as the jaw closes.
@@ -1541,16 +1545,16 @@
     }
     if (bun) {
       const ah = p.open;
-      if (p.loveEars > 0.03) smileFace(-4.85, 21.49, 0.84, 4.93, ah * 1.49, '#d97461');
+      if (p.loveEars > 0.03) smileFace(-4.85, 21.49, 0.84, 4.93, ah * 1.49, paint('nose', '#d97461'));
       else if (ah > 0.12) {
-        face(P(0, -4.27, 21.56), [2.36, 1.46, 1.34], '#dd7463', 3);
-        face(P(0, -4.94, 21.71), [1.4, 1.01, 0.97], '#d46b5a', 2);
+        face(P(0, -4.27, 21.56), [2.36, 1.46, 1.34], paint('nose', '#dd7463'), 3);
+        face(P(0, -4.94, 21.71), [1.4, 1.01, 0.97], paint('nose', '#d46b5a'), 2);
         const my = -9.46 - 1.17 * ah;
         face(P(0, my, 20.66), [2.74 + 1.14 * ah, 1.4 + 4.2 * ah, 1.64], '#733338', 2);
         face(P(0, my - 0.03, 21.21), [2.57 + 1.11 * ah, 1.3 + 3.77 * ah, 0.82], '#4e2430', 2);
         face(P(0, my - 3.05 * ah, 22.14), [2.66, 1.45 * ah, 0.5], '#ff9092', 2);
         for (const d of dirs) face(P(d * 0.8, my + 3.37 * ah, 22.07), [0.76, 1.07 * ah, 0.38], white, 2);
-      } else smileFace(-4.85 + 0.77 * p.chew, 21.49, 0.79, 3.35, 0, '#d97461');
+      } else smileFace(-4.85 + 0.77 * p.chew, 21.49, 0.79, 3.35, 0, paint('nose', '#d97461'));
     }
     if (beaver) {
       // Two little milk incisors with rounded corners sit under the smile.
@@ -1605,9 +1609,9 @@
           -0.4 * gape,
         );
         face(half(-0.46 - gape * 1.65, 3.87), [8.72 - 2.73 * p.kiss, 0.72 + 1.97 * gape, 7.41], '#9b472b', 2);
-        face(half(1.04, 2.45), [8.46 - 2.86 * p.kiss, 2.31 + p.kiss * 0.74, 8.06], '#ff9524', 0, 0, 0, 0.063);
-        face(half(0.86, 6.08), [9.42 - 3.91 * p.kiss, 1.35 + 0.86 * p.kiss, 5.56], '#ff9b25', 0, 0, 0, 0.044);
-        face(half(1.81, 0.27), [6.4, 2.94, 4.69], '#ffa82b');
+        face(half(1.04, 2.45), [8.46 - 2.86 * p.kiss, 2.31 + p.kiss * 0.74, 8.06], paint('nose', '#ff9524'), 0, 0, 0, 0.063);
+        face(half(0.86, 6.08), [9.42 - 3.91 * p.kiss, 1.35 + 0.86 * p.kiss, 5.56], paint('nose', '#ff9b25'), 0, 0, 0, 0.044);
+        face(half(1.81, 0.27), [6.4, 2.94, 4.69], paint('nose', '#ffa82b'));
         for (const d of dirs)
           face(P(d * 3.12, billY + 3.26, billZ + 4.19), [0.73, 0.39, 1.04], '#c3641b', 0, 0, d * 0.22, -0.53);
       } else {
@@ -1626,8 +1630,8 @@
           '#933820',
           2,
         );
-        face(half(0.68, 1.83), [5.36, 2.87, 5.24], '#ff9a28', 0, 0, 0, -0.11);
-        face(half(0.31, 4.51), [3.29, 1.36, 3.91], '#ff9e27', 0, 0, 0, -0.21);
+        face(half(0.68, 1.83), [5.36, 2.87, 5.24], paint('nose', '#ff9a28'), 0, 0, 0, -0.11);
+        face(half(0.31, 4.51), [3.29, 1.36, 3.91], paint('nose', '#ff9e27'), 0, 0, 0, -0.21);
       }
     }
     for (const blade of pinnae) surfaceOf(blade, 2, 3.6);
@@ -1689,7 +1693,7 @@
       if (bird) {
         const side = dir < 0 ? '.L' : '.R',
           base = duck ? 7.71 : 6.43;
-        const tint = duck ? '#ffd043' : '#ffdc64';
+        const tint = duck ? paint('shade', '#ffd043') : paint('shade', '#ffdc64');
         bone = 'Wing' + side;
         const front = norm(P(dir * (1 - wing), 0.06, wing));
         const root = extrap(shoulder, elbow, 5.63),
@@ -1794,11 +1798,11 @@
       const hand = a.paw[0] * (panda ? 1 - 0.14 * p.prop : dog ? 1.12 : beaver ? 1.06 : 1);
       const fingerEnd = extrap(wrist, reach, hand * (pig ? 0.89 : dog ? 1.08 : 1.02));
       const sleeve = ham
-        ? '#ffe6b0'
+        ? paint('cream', '#ffe6b0')
         : pig && p.prop > 0.52
           ? dir === 1
-            ? '#ffb0b0'
-            : '#f49b9d'
+            ? paint('fur', '#ffb0b0')
+            : paint('fur', '#f49b9d')
           : dog
             ? (u) => tint(fur, '#f4ae64', sat((u - 0.27) * 1.93) * (0.182 + 0.65 * p.hesitate * raise))
             : panda && p.clasp
@@ -1849,19 +1853,19 @@
         const center = along(wrist, direction, 4.68);
         for (const j of dirs) {
           const toe = add(along(center, axis, j * 1.91), P(0, 0, 2.03));
-          const tint = j === 1 ? '#ac565a' : '#99464f';
+          const tint = j === 1 ? paint('dark', '#ac565a') : paint('dark', '#99464f');
           span(toe, along(toe, direction, 1.54), 2.39, 3.47, tint, 9, 0.95, 0.84, Z);
         }
       }
       if (ham) {
-        oval(add(wrist, P(0, 0.19, 0.69)), [4.86, 4.47, 5.71], '#ffb198', -1, 1.12);
+        oval(add(wrist, P(0, 0.19, 0.69)), [4.86, 4.47, 5.71], paint('pink', '#ffb198'), -1, 1.12);
         for (const j of [-1, 1])
           oval(add(wrist, P(j * 1.28, 2.37 * s - 1.63 * (1 - s), 3.24)), [0.18, 1.72, 1.81], '#eb907e', -1, 0.18);
       }
       if (beaver) {
         const groom = s * (0.3 + 0.7 * p.prop);
         const hand = add(wrist, P(0, 0.9 * groom, 2.3));
-        oval(hand, [7.2, 8.9, 8.69], '#805442', -1, 2.35);
+        oval(hand, [7.2, 8.9, 8.69], paint('shade', '#805442'), -1, 2.35);
         for (const j of [-1, 1]) {
           const digit = add(wrist, P(j * 1.76, -2.6 + 5.17 * groom, 4.12));
           oval(digit, [0.33, 2.74, 3.45], '#603729', -1, 0.22, 0, frame(0, 0.15 * dir, -0.08 * j));

@@ -1,0 +1,213 @@
+// Recipes refer to authored channels only. Never write into a measurement guide.
+(() => {
+  'use strict';
+  const channels = { fur: '主色', shade: '阴影', cream: '浅毛', dark: '深毛', pink: '腮红', nose: '鼻尖' };
+  const ratios = { head: ['头部', 0.9, 1.15], body: ['腰身', 0.88, 1.12], ear: ['耳朵', 0.85, 1.18] };
+  const recipes = new Map(), resolved = new Map(), versions = new Map();
+  const palettes = {
+    panda: [
+      ['奶咖', 'fff4de 643c36 fff8ea 53342f f89e88 41232a'],
+      ['青瓷', 'effbf5 225960 e6faff 254653 fba793 273148'],
+      ['月光竹林', 'fff9e8 4c4971 fff9ef 38375d f397a6 562e47'],
+    ],
+    redpanda: [
+      ['初雪', 'e3edef 809fb4 fffef9 45566a f8a493 3d3947'],
+      ['焦糖栗子', 'c2743d 873b21 ffe6c6 513427 ff9b77 402222'],
+      ['枫糖暮色', 'd05440 8e343b ffe3bd 543345 e98472 432237'],
+    ],
+    beaver: [
+      ['拿铁', 'c08c68 995e43 ffe0b4 754931 ff9f86 482c28'],
+      ['黑巧', '624448 513336 eac39b 382734 fe947b 271824'],
+      ['蓝莓乳酪', '99849e 775975 ffe7cb 59455e f3a994 453048'],
+    ],
+    rabbit: [
+      ['奶糖', 'fff3e2 e3bca3 fffaf5 794f4b f9ada3 bc696b'],
+      ['雾灰', 'a0a8ba 797f99 faf5ed 6e667c ffabad ae6b78'],
+      ['樱雪', 'ffb6c4 e9819a fff4e9 9b606a ff899d b45366'],
+    ],
+    hamster: [
+      ['银狐', 'c0c2c2 989dab fff9f3 706069 ffb9ae e77b7b'],
+      ['布丁', 'f4b656 da8c38 fff0c8 9c5b3a f9ae91 c65c50'],
+      ['紫薯糯米', 'c6a8df 9678af fff4f0 715071 fcadb5 bb697b'],
+    ],
+    teddy: [
+      ['杏仁', 'e2ad78 b57844 ffe2b2 805136 fa9774 3d2834'],
+      ['可可', '8f5746 67392f db9d73 533331 eb8e6d 311d2a'],
+      ['莓果松饼', 'ce8381 915359 ffdcb8 763d4b fd967d 422435'],
+    ],
+    pig: [
+      ['蜜桃', 'ffc7b5 ee907d ffe4cb 995147 ff957e a55353'],
+      ['小花糖', 'ffe2e1 eeb3bd fff2db 855067 fa9cab a3536d'],
+      ['樱花季', 'ff9ab9 d75985 ffdbe1 953b61 ff6a95 a9385a'],
+    ],
+    duck: [
+      ['白团子', 'fff7e4 fcc052 fffdf7 f38929 fea26d b35427'],
+      ['柠檬汽水', 'f8ef88 fdb742 fffbca e77624 ff985b 9f4e32'],
+      ['海盐冰沙', 'a8e5e6 51b5c2 effff1 eb7a2d ff9e78 995436'],
+    ],
+    chick: [
+      ['燕麦', 'f2cf99 d69e57 fff0cc e98731 ff9773 a14d32'],
+      ['雪球', 'fffbef eec785 fff8dd f1842f ffab86 934825'],
+      ['蜜橘', 'ffb448 f18833 ffe9b7 ce5822 f78668 9f4327'],
+    ],
+  };
+  const presets = Object.fromEntries(Object.entries(palettes).map(([id, rows]) => [
+    id, rows.map(([name, hex], i) => {
+      const values = hex.split(' ');
+      const colors = Object.fromEntries(Object.keys(channels).map((k, n) => [k, '#' + values[n]]));
+      return { name, colors, unlockKey: i === 2 ? 'palette' : null };
+    }),
+  ]));
+  const base = (id) => ({ schemaVersion: 1, id, preset: -1, colors: {}, ratios: {} });
+  function parse(raw, id) {
+    if (typeof raw !== 'string' || raw.length > 8192) throw Error('配方过长');
+    const data = JSON.parse(raw);
+    if (data?.schemaVersion !== 1 || data.id !== id || !Object.hasOwn(PawRig.ANIMALS, id))
+      throw Error('配方版本或伙伴不匹配');
+    const result = base(id);
+    for (const [name, table] of [['colors', channels], ['ratios', ratios]]) {
+      const part = data[name];
+      if (!part || typeof part !== 'object' || Array.isArray(part)) throw Error('缺少配方字段');
+      for (const [key, value] of Object.entries(part)) {
+        if (!Object.hasOwn(table, key)) throw Error('未知的外观参数');
+        if (name === 'colors') {
+          if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw Error('需要六位十六进制颜色');
+          result.colors[key] = value.toLowerCase();
+        } else {
+          const [, low, high] = ratios[key];
+          if (!Number.isFinite(value) || value < low || value > high) throw Error('比例超出安全范围');
+          result.ratios[key] = value;
+        }
+      }
+    }
+    if (data.preset != null && data.preset !== -1) {
+      if (!Number.isInteger(data.preset) || !presets[id]?.[data.preset]) throw Error('未知预设');
+      result.preset = data.preset;
+    }
+    return result;
+  }
+  const read = (id) => recipes.get(id) || base(id);
+  const version = (id) => versions.get(id) || 0;
+  function invalidate(id) {
+    versions.set(id, version(id) + 1);
+    resolved.delete(id);
+    window.PawStickers?.invalidate?.(id);
+  }
+  function restore(id, raw) {
+    recipes.set(id, parse(raw, id));
+    invalidate(id);
+  }
+  function resolveAnimal(id, animal, override = read(id)) {
+    const cached = resolved.get(id);
+    if (cached?.source === animal && cached?.recipe === override) return cached.value;
+    const ratio = (k) => Math.min(ratios[k][2], Math.max(ratios[k][1], override.ratios[k] ?? 1));
+    const [width, height, depth] = animal.body;
+    const palette = presets[id]?.[override.preset];
+    const colors = { ...palette?.colors, ...override.colors };
+    const value = {
+      ...animal, ...colors,
+      head: animal.head.map((n) => n * ratio('head')),
+      body: [width * ratio('body'), height, depth],
+      ear: animal.ear.slice(), earSize: ratio('ear'), headSize: ratio('head'), localHead: animal.head.slice(),
+      pigment: (key, normal) => colors[key] && colors[key] !== animal[key] ? colors[key] : normal,
+    };
+    resolved.set(id, { source: animal, recipe: override, value });
+    return value;
+  }
+  function effective(id, animal) {
+    return recipes.has(id) ? resolveAnimal(id, animal) : animal;
+  }
+  const serialize = (id) => JSON.stringify(read(id));
+  function mount(dialog, current, changed) {
+    // All variable strings enter as values or text nodes, including imported recipes.
+    dialog.innerHTML = `
+      <div class="atelier-title"><strong></strong><form method="dialog"><button aria-label="关闭">×</button></form></div>
+      <div class="atelier-grid"><canvas width="336" height="336" aria-label="外观预览"></canvas>
+        <div><div class="atelier-row themes"></div><div class="atelier-row palette"></div>
+        <div class="ratios"></div><div class="extras"></div></div>
+      </div>
+      <div class="atelier-row"><button class="reset">还原默认</button><button class="export">导出配方</button>
+      <button class="import">应用配方</button></div>
+      <textarea aria-label="外观配方 JSON" maxlength="8192" placeholder="粘贴同一伙伴的 JSON 配方，或导出后按 Ctrl+C 复制"></textarea>
+      <output role="status"></output>`;
+    const find = (selector) => dialog.querySelector(selector);
+    const output = find('output'), area = find('textarea'), cv = find('canvas');
+    let id;
+    const preview = () => {
+      const pose = PawClips.clips.sit.pose(0.42, id);
+      pose.root.yaw = -0.24;
+      const frame = PawPaint.prepare(pose, { coat: id });
+      const { xmin, xmax, ymin, ymax } = frame.box;
+      const scale = 304 / Math.max(xmax - xmin, ymax - ymin);
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, 336, 336);
+      frame.draw(ctx, { x: 168 - scale * (xmin + xmax) / 2, y: 168 - scale * (ymin + ymax) / 2, scale });
+    };
+    function apply(recipe, rebuild = false) {
+      try {
+        restore(id, JSON.stringify(recipe));
+        if (rebuild) populate();
+        else preview();
+        output.textContent = '';
+        changed(id, serialize(id));
+      } catch (err) { output.textContent = err.message; }
+    }
+    function populate() {
+      find('strong').textContent = PawRig.ANIMALS[id].label + ' · 外观工坊';
+      const themes = find('.themes'), colors = find('.palette'), sliders = find('.ratios');
+      themes.replaceChildren(); colors.replaceChildren(); sliders.replaceChildren();
+      const animal = PawRig.effective(id);
+      (presets[id] || []).forEach((preset, index) => {
+        const b = document.createElement('button');
+        b.textContent = preset.name;
+        b.setAttribute('aria-pressed', String(read(id).preset === index));
+        b.onclick = () => apply({ ...read(id), colors: {}, preset: index }, true);
+        themes.append(b);
+      });
+      for (const [key, name] of Object.entries(channels)) {
+        const label = document.createElement('label'), input = document.createElement('input');
+        input.type = 'color';
+        input.value = animal[key];
+        input.oninput = () => {
+          const recipe = read(id);
+          apply({ ...recipe, colors: { ...recipe.colors, [key]: input.value } });
+        };
+        label.append(input, name);
+        colors.append(label);
+      }
+      for (const [key, [name, low, high]] of Object.entries(ratios)) {
+        const label = document.createElement('label'), input = document.createElement('input');
+        const percent = document.createElement('span');
+        input.type = 'range'; input.min = low; input.max = high; input.step = 0.01;
+        input.value = read(id).ratios[key] ?? 1;
+        const update = () => { percent.textContent = Math.round(input.value * 100) + '%'; };
+        update();
+        input.oninput = () => {
+          const recipe = read(id);
+          update();
+          apply({ ...recipe, ratios: { ...recipe.ratios, [key]: Number(input.value) } });
+        };
+        label.append(key === 'ear' && !animal.ear[1] ? '冠羽' : name, input, percent);
+        sliders.append(label);
+      }
+      preview();
+    }
+    find('.reset').onclick = () => { area.value = ''; apply(base(id), true); };
+    find('.export').onclick = () => {
+      area.value = serialize(id);
+      area.select();
+      output.textContent = '配方已选中，可以复制。';
+    };
+    find('.import').onclick = () => {
+      try { apply(parse(area.value, id), true); }
+      catch (err) { output.textContent = '未应用 · ' + err.message; }
+    };
+    return () => {
+      id = current();
+      area.value = output.textContent = '';
+      populate();
+      dialog.showModal();
+    };
+  }
+  window.PawCustomize = { presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, mount };
+})();

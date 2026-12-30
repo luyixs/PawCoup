@@ -8,7 +8,9 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='7' cy='17' r='5'/%3E%3Ccircle cx='15' cy='8' r='5'/%3E%3Ccircle cx='27' cy='9' r='5'/%3E%3Ccircle cx='34' cy='19' r='5'/%3E%3Cpath d='M6 31Q19 3 33 31Q33 40 20 36Q6 40 6 31'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="fonts/figtree.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="atelier.css">
   <script defer src="forms.js"></script>
+  <script defer src="customize.js"></script>
   <script defer src="pixels.js"></script>
   <script defer src="rig.js"></script>
   <script defer src="structure.js"></script>
@@ -46,6 +48,7 @@
       <button data-tab="rig">骨骼演示</button>
     </div>
     <div id="options">
+      <button id="customize" aria-haspopup="dialog">外观</button>
       <div id="audio">
         <button id="sound" class="icon" aria-label="开启音效" aria-pressed="false" title="音效">
           <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/>
@@ -146,5 +149,6 @@
   <main id="sq-rig" hidden></main>
 </div>
 <noscript>请在启用 JavaScript 的浏览器中打开此页面。</noscript>
+  <dialog class="atelier" id="atelier" aria-label="外观工坊"></dialog>
 </body>
 </html>

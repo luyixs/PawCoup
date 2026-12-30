@@ -276,7 +276,9 @@ sealed partial class PawCoupApp : Form {
         string panel=File.ReadAllText(Path.Combine(root,"native","panel.html"));
         string font=Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root,"site","fonts","_Xms-HUzqDCFdgfMm4S9DQ.woff2")));
         return panel.Replace("{{FONT}}",font)
+            .Replace("{{ATELIER_STYLE}}",File.ReadAllText(Path.Combine(root,"site","atelier.css")))
             .Replace("{{FORMS}}",Script("site","forms.js"))
+            .Replace("{{CUSTOMIZE}}",Script("site","customize.js"))
             .Replace("{{PIXELS}}",Script("site","pixels.js"))
             .Replace("{{RIG}}",Script("site","rig.js"))
             .Replace("{{STRUCTURE}}",Script("site","structure.js"))
@@ -325,6 +327,10 @@ sealed partial class PawCoupApp : Form {
         if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
         if(p[0]=="ready"){
             ready=true;layer=new Layer();Sync();NotifyHotkey();BreakStatus(true);
+            if(!check)foreach(string id in allCoats){
+                string saved=Option("look."+id,"");
+                if(saved!="")Post("look "+id+" "+saved);
+            }
             if(configWarning!=null)Post("note "+configWarning);
             if(check){BeginInvoke(new Action(BeginTest));}
             else ticks.Interval=100;
@@ -337,6 +343,13 @@ sealed partial class PawCoupApp : Form {
         if(text=="on"||text=="off"){ControlChange(text=="on");return;}
         if(text=="stats"){Post("stats "+JsonStats());return;}
         if(p[0]=="reload"){LoadDeny();Post("note 已重载 "+deny.Length+" 条退避规则。");return;}
+        if(p[0]=="invalidLook"){Post("note 外观配方无效，已使用默认外观。");return;}
+        if(p[0]=="saveLook"){
+            if(p.Length==3&&allCoats.Contains(p[1])&&p[2].Length<=24576&&p[2].IndexOfAny(new[]{'\r','\n'})<0){
+                options["look."+p[1]]=p[2];WriteSettings();
+            }
+            return;
+        }
         if(SettingsMessage(p))return;
         if(p.Length!=2)return;
         switch(p[0]){

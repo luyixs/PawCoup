@@ -39,7 +39,7 @@
     }
   }
   function solve(p, id) {
-    const a = ANIMALS[id],
+    const a = PawRig.effective(id),
       [bx, by, bz] = a.body,
       [hx, hy, hz] = a.head,
       [hips, stride] = a.step;
@@ -186,7 +186,9 @@
     const wide = 1 + 0.103 * p.squash,
       tall = 1 - 0.129 * p.squash;
     const headDepth = 1 + 0.029 * p.squash - curl * (bird ? 0.171 : dog || pig ? 0.103 : 0.055);
-    const headSpin = (q) => orientation(P(q.x * wide, q.y * tall, q.z * headDepth));
+    // Keep head landmarks in the sculpt's local units. Apply size once to points and basis vectors.
+    const headSize = a.headSize || 1;
+    const headSpin = (q) => orientation(P(q.x * wide * headSize, q.y * tall * headSize, q.z * headDepth * headSize));
     const onHead = (q) => add(head, headSpin(q));
     function rotate(pt) {
       // Pitch around the animal's own left-right axis, *before* yaw.
@@ -695,6 +697,13 @@
           tip.y -= 3.66 * curl;
           tip.z -= 3.11 * curl;
         }
+      }
+      if (a.earSize && a.earSize !== 1) {
+        // Ease out length edits when the tips must touch each other, the cheek or the back.
+        const contact = Math.max(curl, p.loveEars, p.earL, p.earR);
+        const size = mix(a.earSize, 1, contact);
+        mid = lerp(base, mid, size);
+        tip = lerp(base, tip, size);
       }
       ears.push({ dir, base, mid, tip });
     }

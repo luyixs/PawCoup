@@ -38,6 +38,10 @@
       localStorage.setItem('pawcoup.' + key, val);
     } catch {}
   }
+  for (const id of ids) {
+    const recipe = read('look.' + id, '');
+    if (recipe) try { PawCustomize.restore(id, recipe); } catch { /* keep malformed data for manual recovery */ }
+  }
   const zoom = () => Math.min(2, devicePixelRatio || 1);
   function surface(canvas, width = canvas.clientWidth, height = canvas.clientHeight) {
     const ratio = zoom(),
@@ -958,7 +962,7 @@
       const total = clips[r.key].frames,
         n = focusClip ? total : 7,
         g = surface(r.cv);
-      const stamp = [rig.animal, r.key, r.cv.width, r.cv.height, n].join('/');
+      const stamp = [rig.animal, PawCustomize.version(rig.animal), r.key, r.cv.width, r.cv.height, n].join('/');
       const cached = sheets.get(r.cv);
       const atlas = cached?.stamp === stamp ? cached.atlas : document.createElement('canvas');
       const refresh = cached?.atlas !== atlas;
@@ -997,6 +1001,15 @@
     library.animal = id;
     sample(surface(cv, 84, 84), 'sit', 0.42, 42, 73, id === 'rabbit' ? 0.694 : 0.78, -0.17);
   }
+  $('customize').onclick = PawCustomize.mount($('atelier'), () => rig.animal, (id, raw) => {
+    store('look.' + id, raw);
+    const icon = $('animals').querySelector('[data-coat="' + id + '"] canvas');
+    sample(surface(icon, 84, 84), 'sit', 0.42, 42, 73, id === 'rabbit' ? 0.694 : 0.78, -0.17);
+    shownFrame = '';
+    sqStamp = -1;
+    for (const m of moves) m.drawn = null;
+    stripLayout();
+  });
   function setPet(id, save = true) {
     const oldTime = player.clock / clips[player.key].duration;
     rig.coat = id;
@@ -1104,7 +1117,7 @@
   window.addEventListener('hashchange', navigate);
   window.addEventListener('resize', layout);
   document.addEventListener('keydown', (e) => {
-    if (e.target.closest('input') || e.isComposing) return;
+    if ($('atelier').open || e.target.closest('input,textarea,select') || e.isComposing) return;
     if (e.key === 'Escape') {
       if (!menu.hidden || !note.hidden) {
         hideMenu();

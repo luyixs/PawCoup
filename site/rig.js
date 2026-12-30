@@ -157,6 +157,9 @@
   window.PawMath = { P, dirs, X, Y, Z, norm, len, frame, add, sub, times, dot, cross, lerp, mix, sat };
   window.PawRig = {
     ANIMALS,
+    effective(id = coat) {
+      return window.PawCustomize ? PawCustomize.effective(id, ANIMALS[id]) : ANIMALS[id];
+    },
     ELEVATION,
     FLOOR_INSET: 1.45,
     solve,

@@ -124,7 +124,8 @@
         const at = pick(id, series);
         caption.textContent = at.name;
         b.title = at.label + ' · ' + at.name;
-        if (cv.dataset.series === series) continue;
+        const stamp = series + '/' + (window.PawCustomize?.version(id) || 0);
+        if (cv.dataset.series === stamp) continue;
         const p = sample(at);
         const bounds = PawPaint.bounds(p, { coat: id });
         cv.width = 324;
@@ -135,7 +136,7 @@
           shadow: false,
           quality: 3.95,
         });
-        cv.dataset.series = series;
+        cv.dataset.series = stamp;
       }
     }
     function draw(dt) {

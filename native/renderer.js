@@ -69,6 +69,23 @@
     return button;
   });
   drawIcon($('mark'), ids[0]);
+  function invalidateIcon(id) {
+    drawIcon(icons[ids.indexOf(id)].querySelector('canvas'), id);
+    select(config.coat);
+  }
+  let lookTimer;
+  const unsavedLooks = new Map();
+  function flushLooks() {
+    for (const [id, value] of unsavedLooks) send('saveLook ' + id + ' ' + encodeURIComponent(value));
+    unsavedLooks.clear();
+  }
+  $('customize').onclick = PawCustomize.mount($('atelier'), () => config.coat, (id, raw) => {
+    invalidateIcon(id);
+    unsavedLooks.set(id, raw);
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(flushLooks, 160);
+  });
+  $('atelier').onclose = flushLooks;
   function configUI(msg) {
     if (config.coat !== msg.coat || !start) {
       reset();
@@ -360,7 +377,11 @@
     try {
       if (typeof data === 'object') configUI(data);
       else if (data.startsWith('draw ')) render(data.split(' '));
-      else if (data === 'hide') reset();
+      else if (data.startsWith('look ')) {
+        const [, id, raw] = data.split(' ');
+        try { PawCustomize.restore(id, decodeURIComponent(raw)); invalidateIcon(id); }
+        catch { send('invalidLook ' + id); }
+      } else if (data === 'hide') reset();
       else if (data === 'tray') shown = false;
       else if (data === 'show') shown = true;
       else if (data.startsWith('note ')) {

@@ -87,6 +87,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 .choices button{max-width:100%;overflow:hidden}
 #settings .pair{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
+{{ATELIER_STYLE}}
 </style>
 </head>
 <body>
@@ -112,7 +113,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
     <p class="hint" id="guide"></p>
   </section>
   <section aria-label="光标设置">
-    <div class="heading"><h2>选择伙伴</h2><span>点击头像切换</span></div>
+    <div class="heading"><h2>选择伙伴</h2><button id="customize" class="plain" aria-haspopup="dialog">外观工坊</button></div>
     <div id="coats" role="group" aria-label="选择动物"></div>
     <div class="setting"><label for="scale">大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
     <div class="setting"><label for="volume">音效</label><input type="range" min="0" max="100" step="5" value="0" id="volume"><output id="vol" for="volume">关闭</output></div>
@@ -196,7 +197,9 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
  <div class="heading"><h2 id="infoTitle"></h2><form method="dialog"><button aria-label="关闭" autofocus>×</button></form></div>
  <div id="details"></div>
 </dialog>
+<dialog class="atelier" id="atelier" aria-label="外观工坊"></dialog>
 <script>{{FORMS}}</script>
+<script>{{CUSTOMIZE}}</script>
 <script>{{PIXELS}}</script>
 <script>{{RIG}}</script>
 <script>{{STRUCTURE}}</script>

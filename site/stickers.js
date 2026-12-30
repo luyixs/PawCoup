@@ -120,5 +120,8 @@
     }
     return new Blob([chunk('RIFF', pieces)], { type: 'image/webp' });
   }
-  window.PawStickers = { pick, sample, still, png, loop, plan, framing };
+  function invalidate(id) {
+    for (const key of envelopes.keys()) if (key.endsWith('/' + id)) envelopes.delete(key);
+  }
+  window.PawStickers = { invalidate, pick, sample, still, png, loop, plan, framing };
 })();

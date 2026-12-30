@@ -196,6 +196,14 @@ nav a[aria-current],
   background: var(--paper);
   font-weight: 700;
 }
+#options #customize {
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 24px;
+  padding: 6px 10px;
+  background: #f8f8f5;
+}
 #options button {
   background: none;
 }
