@@ -27,8 +27,14 @@
     return outfit;
   }
   function set(id, outfit) { selected.set(id, outfit); }
+  const locks = Object.fromEntries(items.filter((it) => it.unlockKey).map((it) => [it.id, it.unlockKey]));
   function active(id) {
-    const chosen = selected.get(id);
+    let chosen = selected.get(id);
+    if (!chosen) return null;
+    for (const slot of ['head', 'face', 'neck']) {
+      const key = locks[chosen[slot]];
+      if (key && window.PawCustomize && !PawCustomize.available(key)) chosen = { ...chosen, [slot]: 'none' };
+    }
     if (!chosen?.holiday) return chosen;
     const now = new Date(), date = (now.getMonth() + 1) * 100 + now.getDate();
     const holiday = date >= 1220 && date <= 1226 ? 'winter' : date === 214 ? 'heart' :
@@ -38,7 +44,7 @@
     // 'none' is an explicit removal. Only untouched slots inherit the local calendar.
     return { [item.slot]: item.id, ...chosen };
   }
-  function controls(root, chosen, update) {
+  function controls(root, chosen, update, available) {
     root.replaceChildren();
     const row = document.createElement('div');
     row.className = 'atelier-row';
@@ -46,7 +52,12 @@
       const label = document.createElement('label'), select = document.createElement('select');
       select.add(new Option('随节日', ''));
       select.add(new Option('不佩戴', 'none'));
-      for (const item of items.filter((it) => it.slot === key)) select.add(new Option(item.name, item.id));
+      for (const item of items.filter((it) => it.slot === key)) {
+        const locked = !available(item.unlockKey);
+        const opt = new Option(item.name + (locked ? ' · 待解锁' : ''), item.id);
+        opt.disabled = locked;
+        select.add(opt);
+      }
       select.value = chosen[key] || '';
       select.onchange = () => update({ ...chosen, [key]: select.value || undefined });
       label.append(text, select);

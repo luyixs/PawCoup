@@ -285,7 +285,9 @@ sealed partial class PawCoupApp {
     }
     void SwitchCoat(string id){
         if(!ready||!labels.ContainsKey(id))return;
-        coat=id;action="";UpdatePartners();WriteSettings();Sync();
+        EvaluateGrowth(enabled&&!muted&&!SessionPaused);
+        coat=id;stats["seen_"+coat]=1;
+        action="";UpdatePartners();WriteSettings();Sync();
     }
     static readonly string[] formats={"HEX","RGB","HSL"};
     readonly List<string> recent=new List<string>();

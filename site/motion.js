@@ -1069,6 +1069,7 @@
       get seconds() {
         return phase * duration;
       },
+      get continuing() { return joined; },
       get canExit() {
         return !joined && phase >= 0.89;
       },
@@ -1169,7 +1170,7 @@
         leg = 0,
         cooldown = 0,
         lastDelta = 99;
-      const events = { hit: new Set(), voice: new Set(), state: new Set() };
+      const events = { combo: new Set(), hit: new Set(), voice: new Set(), state: new Set() };
       function emit(type, info) {
         for (const cb of events[type]) cb(info);
       }
@@ -1323,7 +1324,9 @@
           const active = chasing || now < heldUntil;
           const duration = clips[state].duration;
           if (roll && fixed) {
+            const continued = roll.continuing;
             roll.advance(queued ? max(dt, min(0.027, dt * 1.39)) : dt, now, !!queued);
+            if (!continued && roll.continuing) emit('combo');
             if (queued && roll.canExit) {
               const { id, manual } = queued;
               fixed = false;

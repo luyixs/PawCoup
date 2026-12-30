@@ -141,7 +141,10 @@ sealed partial class PawCoupApp : Form {
             catch(IOException){}catch(UnauthorizedAccessException){}
         },TaskScheduler.Default);
     }
-    void Bump(string key,int n=1){int v;stats.TryGetValue(key,out v);stats[key]=v+n;}
+    void Bump(string key,int n=1){
+        int v;stats.TryGetValue(key,out v);
+        stats[key]=(int)Math.Min(int.MaxValue,(long)v+n);
+    }
     string JsonStats(){
         var poses=new StringBuilder();
         foreach(string name in knownActions)
@@ -152,8 +155,8 @@ sealed partial class PawCoupApp : Form {
         stats.TryGetValue("picks",out picks);stats.TryGetValue("gifs",out gifs);
         mins+=(int)(activeMs/60000);
         return string.Format(CultureInfo.InvariantCulture,
-            "{{\"days\":{0},\"sessions\":{1},\"activeMin\":{2},\"clicks\":{3},\"wheel\":{4},\"picks\":{5},\"gifs\":{6},\"poses\":\"{7}\"}}",
-            days,sessions,mins,clicks,wheels,picks,gifs,poses);
+            "{{\"days\":{0},\"sessions\":{1},\"activeMin\":{2},\"clicks\":{3},\"wheel\":{4},\"picks\":{5},\"gifs\":{6},\"poses\":\"{7}\",{8}}}",
+            days,sessions,mins,clicks,wheels,picks,gifs,poses,GrowthJson());
     }
     // --- quiet-time backoff: full screen games, presentations, lock screen, user deny list ---
     static string DenyPath(){return Path.Combine(data,denyName);}
@@ -183,7 +186,7 @@ sealed partial class PawCoupApp : Form {
         if(muted==on)return;
         muted=on;ResetStatus();
         // Hiding only the drawing layer would leave the application's almost invisible cursor in place.
-        if(on){ReleaseGuard();Post("hide");Bump("backoff");}
+        if(on){rewards.Clear();ReleaseGuard();Post("hide");Bump("backoff");}
         else Bump("backoff_end");
     }
     void CheckQuiet(){
@@ -328,6 +331,10 @@ sealed partial class PawCoupApp : Form {
         if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
         if(p[0]=="ready"){
             ready=true;layer=new Layer();Sync();NotifyHotkey();BreakStatus(true);
+            if(!check){
+                freeCreate=Option("freeCreate","0")=="1";
+                EvaluateGrowth(false);SendUnlocks();
+            }
             if(!check)foreach(string id in allCoats){
                 string saved=Option("look."+id,"");
                 if(saved!="")Post("look "+id+" "+saved);
@@ -342,12 +349,23 @@ sealed partial class PawCoupApp : Form {
         if(p[0]=="frame"){Frame(p);return;}
         if(check||!ready)return;
         if(text=="on"||text=="off"){ControlChange(text=="on");return;}
-        if(text=="stats"){Post("stats "+JsonStats());return;}
+        if(text=="stats"){EvaluateGrowth(enabled&&!muted&&!SessionPaused);Post("stats "+JsonStats());return;}
+        if(text=="combo"){if(enabled&&!muted&&!SessionPaused)Bump("comboCount");return;}
+        if(p[0]=="freeCreate"&&p.Length==2){
+            options["freeCreate"]=p[1]=="1"?"1":"0";
+            try{SaveOptions();freeCreate=options["freeCreate"]=="1";}
+            catch(Exception e){Post("note 自由创作设置未保存。"+e.Message);}
+            SendUnlocks();return;
+        }
         if(p[0]=="reload"){LoadDeny();Post("note 已重载 "+deny.Length+" 条退避规则。");return;}
         if(p[0]=="invalidLook"){Post("note 外观配方无效，已使用默认外观。");return;}
         if(p[0]=="saveLook"){
-            if(p.Length==3&&allCoats.Contains(p[1])&&p[2].Length<=24576&&p[2].IndexOfAny(new[]{'\r','\n'})<0){
+            if(p.Length==4&&allCoats.Contains(p[1])&&p[2].Length<=24576&&p[2].IndexOfAny(new[]{'\r','\n'})<0){
+                if(Option("look."+p[1],"")==p[2])return;
                 options["look."+p[1]]=p[2];WriteSettings();
+                if(p[3].Contains("c"))Bump("customTries");
+                if(p[3].Contains("a"))Bump("dressTries");
+                EvaluateGrowth(enabled&&!muted&&!SessionPaused);
             }
             return;
         }
@@ -387,10 +405,7 @@ sealed partial class PawCoupApp : Form {
             LoadDeny();LoadGestures();
             sessionReg=Win.WTSRegisterSessionNotification(Handle,0);
             if(!sessionReg)throw new Exception("无法接收锁屏通知，已取消启用。");
-            int today=int.Parse(DateTime.Now.ToString("yyyyMMdd"),CultureInfo.InvariantCulture);
-            int lastDay;stats.TryGetValue("lastDay",out lastDay);
-            if(lastDay!=today){stats["lastDay"]=today;Bump("days");}
-            Bump("sessions");
+            TrackDay();Bump("sessions");stats["seen_"+coat]=1;
         }
         muted=false;denyStamp=-501;
         enabled=true;waiting=false;paused=false;action="";ticks.Interval=MotionTick;
@@ -434,7 +449,7 @@ sealed partial class PawCoupApp : Form {
     }
     void Stop(){
         ResetStatus();
-        sleepSinceMs=0;
+        sleepSinceMs=0;rewards.Clear();
         enabled=false;waiting=false;paused=false;muted=false;
         ReleaseGuard();
         if(autoAppliedProfile!=null){
@@ -484,6 +499,7 @@ sealed partial class PawCoupApp : Form {
         if(!muted&&!wasMuted){
             activeMs+=delta;
             TickBreak(now,delta);
+            TrackTime(delta);TickGrowth(now);
         }else sleepSinceMs=0;
         if(now-statStamp>60000){statStamp=now;WriteStats();}
         if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
@@ -513,6 +529,7 @@ sealed partial class PawCoupApp : Form {
         if((edges&Win.EdgeX1)!=0){Bump("side1");gesture="xb1";}
         if((edges&Win.EdgeX2)!=0){Bump("side2");gesture="xb2";}
         if(wheel!=0)Bump("wheel");
+        if(edges!=0||wheel!=0||cmd.Length>0||(volumeKey!=0&&oldVolume!=volumeKey))Bump("petHits_"+coat);
         if((edges&1)!=0){
             int dead=(int)Math.Max(8,8*dpi);
             if(now-lastLeftAt<=Win.GetDoubleClickTime()&&Math.Abs(p.X-bounds.Left-dblX)<dead&&Math.Abs(p.Y-bounds.Top-dblY)<dead){
@@ -568,7 +585,7 @@ sealed partial class PawCoupApp : Form {
     const int WM_WTSSESSION_CHANGE=0x02B1,WM_POWERBROADCAST=0x0218,WM_DISPLAYCHANGE=0x007E,WM_DPICHANGED=0x02E0;
     const int WTS_SESSION_LOCK=7,WTS_SESSION_UNLOCK=8,PBT_APMSUSPEND=4,PBT_APMRESUMEAUTOMATIC=18;
     void ResetDesktop(){
-        ReleaseGuard();ResetStatus();Post("hide");
+        rewards.Clear();ReleaseGuard();ResetStatus();Post("hide");
         screen=IntPtr.Zero;bounds=SystemInformation.VirtualScreen;dpi=1;
         wheel=edges=oldButtons=oldVolume=0;
         lastLeftAt=midAt=sleepSinceMs=0;state=action="";

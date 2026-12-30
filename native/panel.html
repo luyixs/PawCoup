@@ -87,6 +87,16 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 .choices button{max-width:100%;overflow:hidden}
 #settings .pair{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
+#info{width:min(92vw,555px);max-height:90vh}
+#affinity{margin:14px 0;background:#fff2ce;padding:16px;border-radius:16px}
+#affinity progress{display:block;width:100%;margin:8px 0;accent-color:#b9741d}
+.create{display:flex;gap:7px;align-items:center;margin:10px 0}
+#collection h3{font-size:14px;margin:18px 0 8px}
+#collection .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
+#collection .achievements{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+#collection .badges span{border-radius:12px;background:#eaeae6;color:#63625a;padding:8px;font-size:12px}
+#collection .badges span.earned{background:#fff0c5;color:#523d0d}
+#collection small{display:block;margin-top:4px}
 {{ATELIER_STYLE}}
 </style>
 </head>
@@ -195,7 +205,10 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 </dialog>
 <dialog id="info" aria-labelledby="infoTitle">
  <div class="heading"><h2 id="infoTitle"></h2><form method="dialog"><button aria-label="关闭" autofocus>×</button></form></div>
+ <div id="affinity"></div>
+ <label class="create"><input type="checkbox" id="freeCreate"> 自由创作 · 立即使用全部毛色和配饰</label>
  <div id="details"></div>
+ <section id="collection"></section>
 </dialog>
 <dialog class="atelier" id="atelier" aria-label="外观工坊"></dialog>
 <script>{{FORMS}}</script>

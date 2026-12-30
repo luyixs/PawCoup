@@ -76,7 +76,13 @@
   let lookTimer;
   const unsavedLooks = new Map();
   function flushLooks() {
-    for (const [id, value] of unsavedLooks) send('saveLook ' + id + ' ' + encodeURIComponent(value));
+    for (const [id, value] of unsavedLooks) {
+      const { colors, preset, outfit } = JSON.parse(value);
+      const color = preset >= 0 || Object.keys(colors).length > 0;
+      const dressed = Object.keys(PawAccessories.slots).some((key) => outfit?.[key] && outfit[key] !== 'none');
+      const flags = '-' + (color ? 'c' : '') + (dressed ? 'a' : '');
+      send('saveLook ' + id + ' ' + encodeURIComponent(value) + ' ' + flags);
+    }
     unsavedLooks.clear();
   }
   $('customize').onclick = PawCustomize.mount($('atelier'), () => config.coat, (id, raw, discrete) => {
@@ -236,6 +242,7 @@
       sound('hit');
     });
     c.on('voice', () => sound('voice'));
+    c.on('combo', () => send('combo'));
     c.on('state', (e) => sound(effects[e.state]));
     return c;
   }
@@ -378,7 +385,12 @@
     try {
       if (typeof data === 'object') configUI(data);
       else if (data.startsWith('draw ')) render(data.split(' '));
-      else if (data.startsWith('look ')) {
+      else if (data.startsWith('unlocks ')) {
+        const unlocks = JSON.parse(data.slice(8));
+        $('freeCreate').checked = unlocks.freeCreate;
+        PawCustomize.setAccess(unlocks);
+        for (const id of ids) if (PawCustomize.version(id)) invalidateIcon(id);
+      } else if (data.startsWith('look ')) {
         const [, id, raw] = data.split(' ');
         try { PawCustomize.restore(id, decodeURIComponent(raw)); invalidateIcon(id); }
         catch { send('invalidLook ' + id); }
@@ -644,9 +656,37 @@
   };
   $('captureKey').onblur = $('settings').onclose = stopCapture;
   $('saveHotkey').onclick = () => send('saveHotkey ' + $('keyChoice').value);
+  $('freeCreate').onchange = () => send('freeCreate ' + Number($('freeCreate').checked));
+  function wall(title, items, wide = false) {
+    const heading = document.createElement('h3'), grid = document.createElement('div');
+    heading.textContent = title + ' · ' + items.filter(([, , earned]) => earned).length + ' / ' + items.length;
+    grid.className = 'badges' + (wide ? ' achievements' : '');
+    for (const [name, hint, earned] of items) {
+      const item = document.createElement('span');
+      item.textContent = (earned ? '✓ ' : '○ ') + name;
+      item.classList.toggle('earned', !!earned);
+      if (hint) {
+        const note = document.createElement('small');
+        note.textContent = hint;
+        item.append(note);
+      }
+      grid.append(item);
+    }
+    $('collection').append(heading, grid);
+  }
   function showStats(json) {
     const d = JSON.parse(json);
     const poses = d.poses.split(',').filter(Boolean);
+    const { level, percent, minutes, hits, seen, achievements } = d.growth;
+    const progress = document.createElement('progress');
+    progress.max = 100;
+    progress.value = percent;
+    progress.setAttribute('aria-label', '亲密度进度');
+    $('affinity').replaceChildren(animals[config.coat].label + ' · Lv.' + level + '  亲密度 ' + percent + '%',
+      progress, '陪伴 ' + minutes + ' 分钟 · 互动 ' + hits + ' 次 · 已认识 ' + seen + ' / ' + ids.length + ' 位伙伴');
+    $('collection').replaceChildren();
+    wall('动作图鉴', PawClips.names.map((name) => [describe(name), '', poses.includes(name)]));
+    wall('成就', achievements, true);
     details(
       '互动足迹',
       [
@@ -656,9 +696,8 @@
         ['点击与滚轮', d.clicks + ' 次点击 · ' + d.wheel + ' 次滚动'],
         ['中键取色', d.picks + ' 次'],
         ['录制 GIF', d.gifs + ' 段'],
-        ['动作图鉴', poses.length + ' / ' + Object.keys(PawClips.clips).length],
       ],
-      [poses.length ? poses.map(describe).join(' · ') : '启用后，试试点击和滚动。', '统计只保存在这台电脑上。'],
+      ['每陪伴 1 分钟或互动 20 次积累 1 点。等级始终保留，足迹只保存在本机。'],
     );
   }
   send('loaded ' + ids.join(','));

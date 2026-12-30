@@ -58,6 +58,14 @@
       return { name, colors, unlockKey: i === 2 ? 'palette' : null };
     }),
   ]));
+  let free = true, unlocked = new Set(), refresh = null;
+  const available = (key) => !key || free || unlocked.has(key);
+  function setAccess({ freeCreate, keys }) {
+    free = freeCreate;
+    unlocked = new Set(keys);
+    for (const id of recipes.keys()) invalidate(id);
+    refresh?.();
+  }
   const base = (id) => ({ schemaVersion: 1, id, preset: -1, colors: {}, ratios: {} });
   function parse(raw, id) {
     if (typeof raw !== 'string' || raw.length > 8192) throw Error('配方过长');
@@ -106,7 +114,7 @@
     const ratio = (k) => Math.min(ratios[k][2], Math.max(ratios[k][1], override.ratios[k] ?? 1));
     const [width, height, depth] = animal.body;
     const palette = presets[id]?.[override.preset];
-    const colors = { ...palette?.colors, ...override.colors };
+    const colors = { ...(available(palette?.unlockKey) ? palette?.colors : {}), ...override.colors };
     const value = {
       ...animal, ...colors,
       head: animal.head.map((n) => n * ratio('head')),
@@ -162,7 +170,9 @@
       const animal = PawRig.effective(id);
       (presets[id] || []).forEach((preset, index) => {
         const b = document.createElement('button');
-        b.textContent = preset.name;
+        b.disabled = !available(preset.unlockKey);
+        b.textContent = preset.name + (b.disabled ? ' · 待解锁' : '');
+        if (b.disabled) b.title = '先尝试一次换色，或在互动足迹开启自由创作';
         b.setAttribute('aria-pressed', String(read(id).preset === index));
         b.onclick = () => apply({ ...read(id), colors: {}, preset: index }, true);
         themes.append(b);
@@ -194,7 +204,7 @@
         sliders.append(label);
       }
       window.PawAccessories?.controls(find('.extras'), read(id).outfit || {}, (outfit) =>
-        apply({ ...read(id), outfit }, true));
+        apply({ ...read(id), outfit }, true), available);
       preview();
     }
     find('.reset').onclick = () => { area.value = ''; apply(base(id), true); };
@@ -207,6 +217,7 @@
       try { apply(parse(area.value, id), true); }
       catch (err) { output.textContent = '未应用 · ' + err.message; }
     };
+    refresh = () => { if (dialog.open) populate(); };
     return () => {
       id = current();
       area.value = output.textContent = '';
@@ -214,5 +225,5 @@
       dialog.showModal();
     };
   }
-  window.PawCustomize = { presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, mount };
+  window.PawCustomize = { setAccess, available, presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, mount };
 })();
