@@ -140,7 +140,7 @@
   };
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('open ' + b.dataset.open);
   $('statsBtn').onclick = () => send('stats');
-  $('gestBtn').onclick = () => send('gestures');
+  $('gestBtn').onclick = () => openSettings('mapping');
   for (const field of ['point', 'startup'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
@@ -384,7 +384,16 @@
         noteTimer = setTimeout(() => {
           $('hint').hidden = true;
         }, 4500);
-      } else if (data.startsWith('gestures ')) gestures(data.split(' ').slice(1));
+      } else if (data === 'hotkeyConflict') {
+        openSettings('shortcut');
+        $('settingNote').textContent = '恢复热键不可用，系统光标未更改。请换键保存后重新启用。';
+      } else if (data.startsWith('hotkey ')) displayHotkey(data.slice(7));
+      else if (data.startsWith('settingNote ')) $('settingNote').textContent = data.slice(12);
+      else if (data.startsWith('deny ')) {
+        denied = new Set(decodeList(data.slice(5)));
+        showDenied();
+      } else if (data.startsWith('processes ')) showProcesses(decodeList(data.slice(10)));
+      else if (data.startsWith('gestures ')) gestures(data.split(' ').slice(1));
       else if (data.startsWith('color ')) {
         const hex = data.slice(6);
         const r = parseInt(hex.slice(0, 2), 16),
@@ -444,28 +453,105 @@
     }
     $('info').showModal();
   }
-  function gestures([dbl, back, next]) {
-    details(
-      '手势规则',
-      [
-        ['左键双击', describe(dbl)],
-        ['侧键 1', describe(back)],
-        ['侧键 2', describe(next)],
-        ['按住中键半秒', '取色并复制 HEX'],
-        ['滚动滚轮', '翻滚'],
-        ['轻摇鼠标', describe('signature')],
-      ],
-      [
-        '从托盘菜单可切换工作、日常和摸鱼配置。',
-        '将侧键 2 设为 xb2=reaction 可播放「' +
-          describe('reaction') +
-          '」，设为 xb2=affection 可播放「' +
-          describe('affection') +
-          '」。',
-        '已重新读取 %LOCALAPPDATA%\\PawCoupLocal\\gestures.txt。修改后再次打开此窗口即可更新。',
-      ],
-    );
+  const gestureKeys = ['double', 'xb1', 'xb2'];
+  function gestures(values) {
+    gestureKeys.forEach((id, i) => {
+      $(id).replaceChildren(new Option('禁用', 'none'), ...PawClips.names.map((k) => new Option(describe(k), k)));
+      $(id).value = values[i];
+    });
   }
+  $('saveGestures').onclick = () => send('saveGestures ' + gestureKeys.map((k) => $(k).value).join(' '));
+  $('resetGestures').onclick = () => {
+    gestures(['signature', 'spinFall', 'voice']);
+    $('saveGestures').click();
+  };
+  function page(id) {
+    stopCapture();
+    $('settingNote').textContent = '';
+    for (const b of $('settings').querySelectorAll('[data-page]'))
+      b.setAttribute('aria-pressed', String(id === b.dataset.page));
+    for (const section of $('settings').querySelectorAll('[data-section]')) section.hidden = section.id !== id;
+  }
+  for (const b of $('settings').querySelectorAll('[data-page]')) b.onclick = () => page(b.dataset.page);
+  function openSettings(id) {
+    page(id);
+    $('processes').replaceChildren();
+    if (!$('settings').open) $('settings').showModal();
+    send('getSettings');
+  }
+  const decodeList = (value) => value ? value.split('|').map(decodeURIComponent) : [];
+  const processName = (raw) => raw.trim().toLowerCase().replace(/\.exe$/, '');
+  let denied = new Set();
+  function showDenied() {
+    $('denied').replaceChildren();
+    for (const name of denied) {
+      const button = document.createElement('button');
+      button.textContent = name + ' ×';
+      button.onclick = () => { denied.delete(name); showDenied(); };
+      $('denied').append(button);
+    }
+    for (const box of $('processes').querySelectorAll('input')) box.checked = denied.has(box.value);
+    if (!denied.size) $('denied').textContent = '暂无退避应用';
+  }
+  function showProcesses(names) {
+    $('processes').replaceChildren();
+    for (const name of names) {
+      const label = document.createElement('label'), box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = name;
+      box.checked = denied.has(name);
+      box.onchange = () => {
+        if (box.checked) denied.add(name);
+        else denied.delete(name);
+        showDenied();
+      };
+      label.append(box, name);
+      $('processes').append(label);
+    }
+    if (!names.length) $('processes').textContent = '未找到可见窗口';
+  }
+  $('addProcess').onsubmit = (e) => {
+    e.preventDefault();
+    const name = processName($('processName').value);
+    if (!name) return;
+    denied.add(name);
+    $('processName').value = '';
+    showDenied();
+  };
+  $('listProcesses').onclick = () => send('listProcesses');
+  $('saveDeny').onclick = () => send('saveDeny ' + [...denied].map(encodeURIComponent).join('|'));
+  function keyText(value) {
+    const [m, vk] = value.split(',').map(Number);
+    return [m & 2 && 'Ctrl', m & 1 && 'Alt', m & 4 && 'Shift',
+      vk === 19 ? 'Pause' : vk >= 112 ? 'F' + (vk - 111) : String.fromCharCode(vk)].filter(Boolean).join(' + ');
+  }
+  function displayHotkey(value, saved = true) {
+    const choices = new Set(['3,121', '3,120', '6,119', '3,19', value]);
+    $('keyChoice').replaceChildren(...[...choices].map((v) => new Option(keyText(v), v)));
+    $('keyChoice').value = value;
+    if (saved) $('hotkeyLabel').textContent = keyText(value);
+  }
+  function capture(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') return stopCapture();
+    const mods = Number(e.altKey) + 2 * Number(e.ctrlKey) + 4 * Number(e.shiftKey);
+    const vk = e.keyCode;
+    if (e.metaKey || !mods || !(vk === 19 || (vk >= 48 && vk <= 57) ||
+        (vk >= 65 && vk <= 90) || (vk >= 112 && vk <= 123))) return;
+    displayHotkey(mods + ',' + vk, false);
+    stopCapture();
+  }
+  function stopCapture() {
+    window.removeEventListener('keydown', capture, true);
+    $('captureKey').textContent = '录制';
+  }
+  $('captureKey').onclick = () => {
+    $('captureKey').textContent = '请按组合键…';
+    window.addEventListener('keydown', capture, true);
+  };
+  $('captureKey').onblur = $('settings').onclose = stopCapture;
+  $('saveHotkey').onclick = () => send('saveHotkey ' + $('keyChoice').value);
   function showStats(json) {
     const d = JSON.parse(json);
     const poses = d.poses.split(',').filter(Boolean);

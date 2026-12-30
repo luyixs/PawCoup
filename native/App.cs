@@ -79,7 +79,7 @@ sealed partial class PawCoupApp : Form {
         if(test||start){Opacity=0;ShowInTaskbar=!test;}
         if(test){StartPosition=FormStartPosition.Manual;Location=new Point(-16300,-16300);}
         Directory.CreateDirectory(data);
-        if(!test){ReadSettings();ReadStats();}else Directory.CreateDirectory(evidence);
+        if(!test){ReadSettings();ReadStats();ReadOptions();}else Directory.CreateDirectory(evidence);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;Controls.Add(view);
         if(!test)SetupTray();
         ticks.Tick+=delegate{try{Tick();}catch(Exception ex){Fault(ex);}};
@@ -174,7 +174,7 @@ sealed partial class PawCoupApp : Form {
         return name.EndsWith(".exe",StringComparison.Ordinal)?name.Substring(0,name.Length-4):name;
     }
     void LoadDeny(){
-        try{deny=File.ReadAllLines(DenyPath()).Select(ProcessLabel).Where(s=>s.Length>0).ToArray();}
+        try{deny=File.ReadAllLines(DenyPath()).Select(ProcessLabel).Where(ValidProcess).Distinct().ToArray();}
         catch{deny=new string[0];}
     }
     // --- gesture rules: gesture=action lines, user-editable, hot-reloadable ---
@@ -186,7 +186,7 @@ sealed partial class PawCoupApp : Form {
                 var kv=line.Split('=');
                 if(kv.Length!=2)continue;
                 string key=kv[0].Trim().ToLowerInvariant();
-                string name=knownActions.FirstOrDefault(x=>x.Equals(ActionName(kv[1].Trim()),StringComparison.OrdinalIgnoreCase));
+                string name=kv[1].Trim().Equals("none",StringComparison.OrdinalIgnoreCase)?"none":knownActions.FirstOrDefault(x=>x.Equals(ActionName(kv[1].Trim()),StringComparison.OrdinalIgnoreCase));
                 if(rules.ContainsKey(key)&&name!=null)rules[key]=name;
             }
         }catch{}
@@ -347,7 +347,7 @@ sealed partial class PawCoupApp : Form {
             core.PostSharedBufferToScript(shared,CoreWebView2SharedBufferAccess.ReadWrite,"{}");return;
         }
         if(p[0]=="ready"){
-            ready=true;layer=new Layer();Sync();
+            ready=true;layer=new Layer();Sync();NotifyHotkey();
             if(check){BeginInvoke(new Action(BeginTest));}
             else ticks.Interval=100;
             if(!check&&auto){ControlChange(true);if(enabled)ToTray();else BringBack();}
@@ -359,7 +359,7 @@ sealed partial class PawCoupApp : Form {
         if(text=="on"||text=="off"){ControlChange(text=="on");return;}
         if(text=="stats"){Post("stats "+JsonStats());return;}
         if(p[0]=="reload"){LoadDeny();Post("note 已重载 "+deny.Length+" 条退避规则。");return;}
-        if(text=="gestures"){LoadGestures();Post("gestures "+rules["double"]+" "+rules["xb1"]+" "+rules["xb2"]);return;}
+        if(SettingsMessage(p))return;
         if(p.Length!=2)return;
         switch(p[0]){
             case "coat":if(Array.IndexOf(allCoats,p[1])>=0)coat=p[1];break;
@@ -381,8 +381,8 @@ sealed partial class PawCoupApp : Form {
     }
     void StartActive(){
         if(!check){
-            hotkey=Win.RegisterHotKey(Handle,4120,0x4003,0x79);
-            if(!hotkey)throw new Exception("Ctrl + Alt + F10 被占用，未更换光标。");
+            hotkey=Win.RegisterHotKey(Handle,hotkeyId,hotkeyModifiers,hotkeyVk);
+            if(!hotkey){BringBack();Post("hotkeyConflict");return;}
             subscribed=Win.RegisterMouse(Handle,true);
             if(!subscribed)throw new Exception("鼠标输入初始化失败。");
         }
@@ -421,7 +421,7 @@ sealed partial class PawCoupApp : Form {
         activeMs=0;
         WriteStats();
         ReleaseGuard();
-        if(hotkey){Win.UnregisterHotKey(Handle,4120);hotkey=false;}
+        if(hotkey){Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;}
         if(subscribed){Win.RegisterMouse(Handle,false);subscribed=false;}
         if(sessionReg){Win.WTSUnRegisterSessionNotification(Handle);sessionReg=false;}
         if(ready&&!closing){Post("hide");ticks.Interval=100;}
@@ -481,7 +481,7 @@ sealed partial class PawCoupApp : Form {
                 gesture="double";lastLeftAt=0;
             }else{lastLeftAt=now;dblX=p.X-bounds.Left;dblY=p.Y-bounds.Top;}
         }
-        if(gesture!=null&&cmd.Length==0){string mapped;if(rules.TryGetValue(gesture,out mapped))cmd=mapped;}
+        if(gesture!=null&&cmd.Length==0){string mapped;if(rules.TryGetValue(gesture,out mapped)&&mapped!="none")cmd=mapped;}
         // middle-button hold on the spot: pick screen colour, copy HEX, show a bubble
         int hold=(int)Math.Max(8,8*dpi);
         if((buttons&4)!=0){
@@ -528,7 +528,7 @@ sealed partial class PawCoupApp : Form {
         if(ticks.Interval!=delay)ticks.Interval=delay;
     }
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x312&&m.WParam.ToInt32()==4120){ControlChange(false);BringBack();return;}
+        if(m.Msg==0x312&&hotkey&&m.WParam.ToInt32()==hotkeyId){ControlChange(false);BringBack();return;}
         if(m.Msg==0x8001){BringBack();return;}
         if(m.Msg==0x8002){ControlChange(false);return;}
         // suspend / session lock: hand the system cursor back immediately

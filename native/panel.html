@@ -74,6 +74,18 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 }
 @media(max-height:610px){#stage{height:clamp(162px,calc(100vh - 282px),316px)}}
 @media(min-height:701px){#stage{height:clamp(293px,calc(100vh - 337px),420px)}}
+#settings{width:min(92vw,580px);max-height:90vh}
+#settings button{font:inherit;min-height:32px;padding:4px 13px}
+#settings [aria-pressed=true],#settings .save{background:var(--gold);font-weight:700}
+#settings nav,.tools,.choices{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#settings nav{padding-bottom:12px;border-bottom:1px solid var(--line)}
+#settings select,#settings input[type=text]{background:white;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;min-width:0}
+#settings p,.choices:empty,#settingNote{color:var(--muted);line-height:1.6;font-size:13px}
+#settingNote{display:block;min-height:21px;margin-top:12px;overflow-wrap:anywhere}
+.choices{max-height:132px;overflow:auto}
+.choices label{display:flex;align-items:center;gap:5px}
+.choices button{max-width:100%;overflow:hidden}
+#settings .pair{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
 </style>
 </head>
 <body>
@@ -106,7 +118,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
     <div class="setting"><label for="point">显示精确点击点</label><input type="checkbox" class="toggle" id="point" checked></div>
     <div class="setting"><label for="startup">登录 Windows 时自动启用</label><input type="checkbox" class="toggle" id="startup"></div>
     <button id="power" disabled>启用系统光标</button>
-    <p class="hint">按 Ctrl + Alt + F10 或关闭窗口恢复系统光标</p>
+    <p class="hint">按 <strong id="hotkeyLabel"></strong> 或关闭窗口恢复系统光标</p>
   </section>
 </main>
 <footer>
@@ -119,11 +131,38 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
  <div class="row">
    <button data-open="record" title="仅录制角色动画，不录屏"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 11 6-4v10l-6-4"/></svg>录制 GIF</button>
    <button class="plain" id="statsBtn">互动足迹</button>
-   <button class="plain" id="gestBtn">手势规则</button>
+   <button class="plain" id="gestBtn">设置中心</button>
    <button class="plain" data-open="files">指针文件</button>
  </div>
 </footer>
 <div id="hint" role="status" hidden></div>
+<dialog id="settings" aria-labelledby="settingsTitle">
+ <div class="heading"><h2 id="settingsTitle">设置中心</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
+ <nav aria-label="设置分类">
+   <button data-page="mapping">手势</button><button data-page="exclusions">退避名单</button><button data-page="shortcut">热键</button>
+ </nav>
+ <div id="mapping" data-section>
+   <label class="pair">左键双击<select id="double"></select></label>
+   <label class="pair">侧键 1<select id="xb1"></select></label>
+   <label class="pair">侧键 2<select id="xb2"></select></label>
+   <p>这里只改变伙伴的动作，鼠标原有的点击和侧键功能仍然有效。</p>
+   <div class="tools"><button class="save" id="saveGestures">保存手势</button><button id="resetGestures">恢复默认</button></div>
+ </div>
+ <div id="exclusions" data-section hidden>
+   <p>以下应用在前台时自动恢复系统光标。点击名称移除，保存后生效。</p>
+   <div id="denied" class="choices"></div>
+   <form id="addProcess" class="tools"><input type="text" id="processName" aria-label="进程名" maxlength="255" placeholder="例如 notepad.exe" required><button>添加</button></form>
+   <button id="listProcesses">读取打开的窗口</button>
+   <div id="processes" class="choices"></div>
+   <button class="save" id="saveDeny">保存名单</button>
+ </div>
+ <div id="shortcut" data-section hidden>
+   <p>启用期间按此组合键，立即恢复系统光标。录制时使用 Ctrl、Alt 或 Shift 搭配字母、数字、F1–F12 或 Pause。按 Esc 取消录制。</p>
+   <div class="tools"><select id="keyChoice" aria-label="恢复热键"></select><button id="captureKey">录制</button></div>
+   <button class="save" id="saveHotkey">保存热键</button>
+ </div>
+ <output id="settingNote" role="status"></output>
+</dialog>
 <dialog id="info" aria-labelledby="infoTitle">
  <div class="heading"><h2 id="infoTitle"></h2><form method="dialog"><button aria-label="关闭" autofocus>×</button></form></div>
  <div id="details"></div>

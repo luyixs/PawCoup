@@ -46,23 +46,42 @@ static class Win {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
-    [DllImport("psapi.dll",CharSet=CharSet.Unicode)] public static extern bool GetModuleBaseName(IntPtr process,IntPtr module,StringBuilder name,int size);
+    delegate bool EnumProc(IntPtr window,IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr state);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder path,ref int size);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState();
     [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr hwnd,uint flags);
     [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr window,IntPtr dc);
     [DllImport("gdi32.dll")] public static extern uint GetPixel(IntPtr dc,int x,int y);
-    public static string ForegroundProcess(){
+    static string WindowProcess(IntPtr window,uint skip){
+        uint pid;
+        if(window==IntPtr.Zero||GetWindowThreadProcessId(window,out pid)==0||pid==skip)return "";
+        IntPtr h=OpenProcess(0x1000,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if(h==IntPtr.Zero)return "";
         try{
-            IntPtr w=GetForegroundWindow();
-            if(w==IntPtr.Zero)return "";
-            uint pid;GetWindowThreadProcessId(w,out pid);
-            IntPtr h=OpenProcess(0x1000,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
-            if(h==IntPtr.Zero)return "";
-            try{var name=new StringBuilder(260);return GetModuleBaseName(h,IntPtr.Zero,name,260)?name.ToString().ToLowerInvariant():"";}
-            finally{CloseHandle(h);}
+            int size=1024;
+            var path=new StringBuilder(size);
+            return QueryFullProcessImageName(h,0,path,ref size)?Path.GetFileName(path.ToString()):"";
         }catch{return "";}
+        finally{CloseHandle(h);}
+    }
+    public static string ForegroundProcess(){return WindowProcess(GetForegroundWindow(),0);}
+    public static string[] VisibleProcesses(){
+        var names=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        using(var self=Process.GetCurrentProcess()){
+            uint skip=(uint)self.Id;
+            EnumWindows(delegate(IntPtr window,IntPtr state){
+                if(IsWindowVisible(window)){
+                    string name=WindowProcess(window,skip);
+                    if(name.Length!=0)names.Add(name);
+                }
+                return true;
+            },IntPtr.Zero);
+        }
+        var result=new string[names.Count];names.CopyTo(result);return result;
     }
     public static bool RegisterMouse(IntPtr hwnd,bool listen) {
         var d=new Device{page=1,usage=2,flags=listen?0x100U:1U,target=listen?hwnd:IntPtr.Zero};
