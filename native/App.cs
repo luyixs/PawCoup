@@ -56,7 +56,7 @@ sealed partial class PawCoupApp : Form {
     readonly List<int> recordDelay=new List<int>();
     ToolStripMenuItem[] profileItems;
     long ack,hiddenAt;
-    string coat="panda",action="",state="";
+    string coat="",action="",state="";
     Rectangle bounds;
     IntPtr screen;
     double dpi=1;
@@ -66,7 +66,9 @@ sealed partial class PawCoupApp : Form {
     readonly HashSet<string> observed=new HashSet<string>();
     readonly List<string> messages=new List<string>();
     int count;
-    static readonly string[] allCoats={"panda","redpanda","beaver","rabbit","hamster","teddy","pig","duck","chick"};
+    string[] allCoats=new string[0];
+    readonly HashSet<string> staticCoats=new HashSet<string>();
+    readonly Dictionary<string,int[]> captures=new Dictionary<string,int[]>();
     public int Result=1;
     PawCoupApp(bool test,bool start){
         check=test;auto=start;
@@ -195,7 +197,8 @@ sealed partial class PawCoupApp : Form {
             (q==Win.QUNS_RUNNING_D3D_FULL_SCREEN||q==Win.QUNS_PRESENTATION_MODE);
         string proc=want?"":ProcessLabel(Win.ForegroundProcess());
         SetMuted(want||deny.Contains(proc));
-        if(!muted)CheckAutoProfile(proc);
+        if(muted)lastProcess=null;
+        else if(!tray.ContextMenuStrip.Visible)CheckAutoProfile(proc);
     }
     void SetupTray(){
         tray.Icon=Icon;tray.Text="PawCoup · 双击打开";
@@ -234,7 +237,12 @@ sealed partial class PawCoupApp : Form {
         if(part=="restore"){RestoreNow();return;}
         if(part=="tray"){ToTray();return;}
         if(part=="record"){ToggleRecord();return;}
-        if(part=="files"){Process.Start("explorer.exe","\""+Path.Combine(root,"cursors")+"\"");return;}
+        if(part=="files"){
+            if(!staticCoats.Contains(coat)){Post("note 当前伙伴支持实时光标，尚未导出静态指针。");return;}
+            string folder=Path.Combine(root,"cursors");
+            if(!Directory.Exists(folder)){Post("note 未找到静态指针目录。");return;}
+            Process.Start("explorer.exe","\""+folder+"\"");return;
+        }
         if(part!="rig"&&part!="sheet"&&part!="play"&&part!="album")return;
         var filename=part=="album"?"Expressions.html":part=="rig"?"Mechanism.html":part=="sheet"?"Sprite sheet.html":"Play.html";
         Process.Start(new ProcessStartInfo(Path.Combine(root,filename)){UseShellExecute=true});
@@ -325,11 +333,22 @@ sealed partial class PawCoupApp : Form {
     void MessageFromPage(string text){
         string[] p=text.Split(' ');
         if(p[0]=="loaded"){
-            if(p.Length!=2||p[1]!=string.Join(",",allCoats))throw new InvalidDataException("面板与动作引擎的角色列表不匹配。");
-            core.PostSharedBufferToScript(shared,CoreWebView2SharedBufferAccess.ReadWrite,"{}");return;
+            if(p.Length!=2||allCoats.Length!=0)throw new InvalidDataException("角色注册消息无效。");
+            var ids=p[1].Split(',');
+            if(ids.Any(id=>!ValidId(id))||ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length)
+                throw new InvalidDataException("角色 ID 为空、重复或含有非法字符。");
+            allCoats=ids;
+            if(!allCoats.Contains(coat))coat=ids[0];
+            return;
         }
-        if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
+        if(p[0]=="partners"){
+            if(allCoats.Length==0||labels.Count!=0)throw new InvalidDataException("角色注册顺序无效。");
+            BuildPartners(p);
+            core.PostSharedBufferToScript(shared,CoreWebView2SharedBufferAccess.ReadWrite,"{}");
+            return;
+        }
         if(p[0]=="ready"){
+            if(ready||labels.Count==0||labels.Count!=allCoats.Length)throw new InvalidDataException("角色尚未完成注册。");
             ready=true;layer=new Layer();Sync();NotifyHotkey();BreakStatus(true);
             if(!check){
                 freeCreate=Option("freeCreate","0")=="1";
@@ -461,7 +480,7 @@ sealed partial class PawCoupApp : Form {
         if(mins>0)Bump("activeMin",mins);
         activeMs=0;
         WriteStats();
-        locked=false;
+        locked=suspended=false;
         if(hotkey){Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;}
         if(subscribed){Win.RegisterMouse(Handle,false);subscribed=false;}
         if(sessionReg){Win.WTSUnRegisterSessionNotification(Handle);sessionReg=false;}
@@ -569,7 +588,7 @@ sealed partial class PawCoupApp : Form {
         }
         if(!check&&p[5]!=state&&!muted){state=p[5];observed.Add(state);Bump("pose_"+state);}
         if(check){
-            // Pass all nine rigs through the same capture path without writing to Pictures.
+            // Pass all registered rigs through the same capture path without writing to Pictures.
             if(count>=traceFrames && (count-traceFrames)%3==0)CaptureFrame(n,99);
             TestFrame(p[5]);return;
         }
@@ -619,7 +638,7 @@ sealed partial class PawCoupApp : Form {
             await Task.Delay(550);
             using(var output=File.Create(Path.Combine(evidence,"panel.png")))
                 await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
-            var expectedFiles=allCoats.SelectMany(id=>new[]{".cur","-idle.ani","-walk.ani","-run.ani","-roll.ani","-loading.ani","-signature.ani","-reaction.ani","-affection.ani"}.Select(s=>id+s)).OrderBy(x=>x,StringComparer.Ordinal);
+            var expectedFiles=staticCoats.SelectMany(id=>new[]{".cur","-idle.ani","-walk.ani","-run.ani","-roll.ani","-loading.ani","-signature.ani","-reaction.ani","-affection.ani"}.Select(s=>id+s)).OrderBy(x=>x,StringComparer.Ordinal);
             var files=Directory.GetFiles(Path.Combine(root,"cursors")).Where(x=>x.EndsWith(".cur",StringComparison.OrdinalIgnoreCase)||x.EndsWith(".ani",StringComparison.OrdinalIgnoreCase)).OrderBy(x=>Path.GetFileName(x),StringComparer.Ordinal).ToArray();
             if(!files.Select(Path.GetFileName).SequenceEqual(expectedFiles))throw new Exception("Unexpected set of exported cursors");
             foreach(var path in files){
@@ -639,14 +658,9 @@ sealed partial class PawCoupApp : Form {
     const int traceFrames=900, sequenceFrames=99;
     // Exercise the real input paths at 33 ms intervals. Each take starts
     // with a fresh renderer, including sign changes during a sustained roll.
-    static readonly int[] signatureFrame={53,47,27,43,45,40,56,42,77};
-    static readonly int[] reactionFrame={37,38,56,59,50,58,54,62,49};
-    static readonly int[] affectionFrame={37,36,43,43,47,37,43,46,45};
     static readonly string[] performances={"signature","reaction","affection","walk","roll"};
     static readonly string[] shotPrefixes={"native-","native-act-","native-love-","native-walk-","native-roll-"};
-    static readonly int[][] captures={signatureFrame,reactionFrame,affectionFrame,
-        new[]{33,30,35,34,26,28,33,31,32},new[]{16,16,16,16,16,16,16,16,16}};
-    static int EndTestFrame { get { return traceFrames+performances.Length*sequenceFrames*allCoats.Length; } }
+    int EndTestFrame { get { return traceFrames+performances.Length*sequenceFrames*allCoats.Length; } }
     void TestDraw(){
         if(!enabled||closing)return;
         int i=count,x=1450,y=605,role=0,down=0,hit=0,steps=0,key=0;
@@ -688,7 +702,7 @@ sealed partial class PawCoupApp : Form {
         if(count>=traceFrames){
             int shot=(count-traceFrames)/sequenceFrames, index=shot/performances.Length;
             int take=shot%performances.Length;
-            if((count-traceFrames)%sequenceFrames==captures[take][index]){
+            if((count-traceFrames)%sequenceFrames==captures[allCoats[index]][take]){
                 string expected=performances[take];
                 if(next!=expected)throw new Exception("Missing "+expected+" for "+coat+": "+next);
                 layer.Save(Path.Combine(evidence,shotPrefixes[take]+coat+".png"));

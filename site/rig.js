@@ -108,55 +108,96 @@
     heart: 0,
     send: 0,
   };
-  const labels = {
-    panda: ['大熊猫', '抱竹开饭', '咩咩叫'],
-    redpanda: ['小熊猫', '举爪威慑', '啾啾叫'],
-    beaver: ['河狸', '搓脸揉肚', '吱咕叫'],
-    rabbit: ['兔子', '竖耳探听', '轻哼'],
-    hamster: ['仓鼠', '捧籽鼓腮', '吱吱叫'],
-    teddy: ['泰迪犬', '俯身邀玩', '汪汪叫'],
-    pig: ['小猪', '拱地抱臂', '哼哼叫'],
-    duck: ['小鸭子', '拍翅踏步', '嘎嘎叫'],
-    chick: ['小鸡', '探头啄米', '叽叽叫'],
+  // Registration order is the public picker order. Keep hand-authored additions outside PawForms.
+  const capybara = {
+    head: [25.4, 21, 23.6], body: [23.8, 21.3, 30.4], ear: [15.7, 15.5, -3.8],
+    paw: [6.2, 6.4, 6.1], limb: [10.2, 7.3, 7.2], step: [25.7, 10.8, 0.93],
+    fur: '#c58a51', shade: '#965b37', cream: '#eab77c', dark: '#67402c', pink: '#ed946d', nose: '#402634',
   };
-  const reactions = {
-    panda: ['吃撑打嗝', 0.382],
-    redpanda: ['吓到自己', 0.392],
-    beaver: ['捂脸偷看', 0.575],
-    rabbit: ['耳朵捉迷藏', 0.613],
-    hamster: ['快憋不住', 0.52],
-    teddy: ['歪头听你', 0.595],
-    pig: ['跺脚哼哼', 0.556],
-    duck: ['越刷越气', 0.635],
-    chick: ['一个喷嚏', 0.507],
-  };
-  const greetings = {
-    panda: ['给个抱抱', 0.468],
-    redpanda: ['击个掌', 0.446],
-    beaver: ['把心给你', 0.535],
-    rabbit: ['长耳比心', 0.533],
-    hamster: ['分你一颗', 0.592],
-    teddy: ['飞扑贴贴', 0.467],
-    pig: ['夸得脸红', 0.534],
-    duck: ['送个飞吻', 0.57],
-    chick: ['开心起飞', 0.562],
-  };
-  const ANIMALS = Object.fromEntries(
-    Object.entries(labels).map(([id, [label, signature, voice]]) => {
-      const a = PawForms[id],
-        [reaction, peak] = reactions[id];
-      const [affection, warmPeak] = greetings[id];
-      return [id, { ...a, label, signature, voice, reaction, peak, affection, warmPeak, scale: a.step[2] }];
-    }),
-  );
-  let coat = 'panda';
+  const catalog = [
+    {
+      id: 'panda', label: '大熊猫', signature: '抱竹开饭', voice: '咩咩叫',
+      reaction: '吃撑打嗝', peak: 0.382, affection: '给个抱抱', warmPeak: 0.468,
+      walkLabel: '慢走', rollRadius: 34.8, stickerMoment: 0.57, stickerYaw: -0.13,
+      walk: 0.91, run: 0.53, call: [405, 0.36, 1], captures: [53, 37, 37, 33, 16], staticCursors: true,
+    },
+    {
+      id: 'redpanda', label: '小熊猫', signature: '举爪威慑', voice: '啾啾叫',
+      reaction: '吓到自己', peak: 0.392, affection: '击个掌', warmPeak: 0.446,
+      walkLabel: '轻跑', rollRadius: 32.4, stickerMoment: 0.51, stickerYaw: -0.11,
+      walk: 0.63, run: 0.39, call: [710, 0.21, 2], captures: [47, 38, 36, 30, 16], staticCursors: true,
+    },
+    {
+      id: 'beaver', label: '河狸', signature: '搓脸揉肚', voice: '吱咕叫',
+      reaction: '捂脸偷看', peak: 0.575, affection: '把心给你', warmPeak: 0.535,
+      walkLabel: '踱步', rollRadius: 32.4, stickerMoment: 0.286, stickerYaw: -0.07,
+      walk: 0.74, run: 0.54, call: [530, 0.17, 2], captures: [27, 56, 43, 35, 16], staticCursors: true,
+    },
+    {
+      id: 'rabbit', label: '兔子', signature: '竖耳探听', voice: '轻哼',
+      reaction: '耳朵捉迷藏', peak: 0.613, affection: '长耳比心', warmPeak: 0.533,
+      walkLabel: '蹦跳', rollRadius: 30.6, stickerMoment: 0.457, stickerYaw: -0.11,
+      walk: 0.65, run: 0.44, call: [480, 0.13, 1], captures: [43, 59, 43, 34, 16], staticCursors: true,
+      tall: true, sitScale: 1.08, iconScale: 0.694,
+    },
+    {
+      id: 'hamster', label: '仓鼠', signature: '捧籽鼓腮', voice: '吱吱叫',
+      reaction: '快憋不住', peak: 0.52, affection: '分你一颗', warmPeak: 0.592,
+      walkLabel: '碎步', rollRadius: 30, stickerMoment: 0.48, stickerYaw: -0.094,
+      walk: 0.36, run: 0.26, call: [1220, 0.082, 3], captures: [45, 50, 47, 26, 16], staticCursors: true,
+    },
+    {
+      id: 'teddy', label: '泰迪犬', signature: '俯身邀玩', voice: '汪汪叫',
+      reaction: '歪头听你', peak: 0.595, affection: '飞扑贴贴', warmPeak: 0.467,
+      walkLabel: '小跑', rollRadius: 31, stickerMoment: 0.44, stickerYaw: -0.17,
+      walk: 0.59, run: 0.37, call: [334, 0.16, 2, 'triangle'], captures: [40, 58, 37, 28, 16], staticCursors: true,
+    },
+    {
+      id: 'pig', label: '小猪', signature: '拱地抱臂', voice: '哼哼叫',
+      reaction: '跺脚哼哼', peak: 0.556, affection: '夸得脸红', warmPeak: 0.534,
+      walkLabel: '散步', limbNoun: '蹄', limbLabel: '抬蹄', rollRadius: 34, stickerMoment: 0.593, stickerYaw: -0.11,
+      walk: 0.7, run: 0.44, call: [182, 0.22, 2, 'triangle'], captures: [56, 54, 43, 33, 16], staticCursors: true,
+    },
+    {
+      id: 'duck', label: '小鸭子', signature: '拍翅踏步', voice: '嘎嘎叫',
+      reaction: '越刷越气', peak: 0.635, affection: '送个飞吻', warmPeak: 0.57,
+      walkLabel: '摇摆走', limbNoun: '翅', limbLabel: '展翅', rollRadius: 33.2, stickerMoment: 0.45, stickerYaw: -0.089,
+      walk: 0.62, run: 0.43, call: [360, 0.18, 2, 'triangle'], captures: [42, 62, 46, 31, 16], staticCursors: true,
+    },
+    {
+      id: 'chick', label: '小鸡', signature: '探头啄米', voice: '叽叽叫',
+      reaction: '一个喷嚏', peak: 0.507, affection: '开心起飞', warmPeak: 0.562,
+      walkLabel: '碎步', limbNoun: '翅', limbLabel: '展翅', rollRadius: 28.6, stickerMoment: 0.825, stickerYaw: -0.175,
+      walk: 0.42, run: 0.28, call: [1330, 0.115, 3], captures: [77, 49, 45, 32, 16], staticCursors: true,
+    },
+    {
+      id: 'capybara', form: capybara, label: '水豚', signature: '头顶橘子', voice: '吹口哨',
+      reaction: '瞌睡点头', peak: 0.59, affection: '蹭蹭脸', warmPeak: 0.53,
+      walkLabel: '慢踱', rollRadius: 33.4, stickerMoment: 0.53, stickerYaw: -0.29,
+      walk: 0.89, run: 0.56, call: [790, 0.25, 2], captures: [50, 57, 42, 33, 16], staticCursors: false,
+    },
+  ];
+  const ANIMALS = Object.create(null);
+  for (const { form, ...meta } of catalog) {
+    const { id } = meta;
+    const shape = form || PawForms[id];
+    if (!shape || !/^[a-z0-9_]+$/.test(id) || Object.hasOwn(ANIMALS, id)) throw Error('无效的伙伴注册 ' + id);
+    ANIMALS[id] = {
+      limbNoun: '爪', limbLabel: '挥爪', sitScale: 1.26, iconScale: 0.78,
+      tall: false, staticCursors: false, ...meta,
+      // Geometry owns limb and all other measurement keys, even for future catalog entries.
+      ...shape, scale: shape.step[2],
+    };
+  }
+  const ids = Object.freeze(catalog.map((entry) => entry.id));
+  let coat = ids[0];
   const ELEVATION = (15 * PI) / 180;
   function solve(p, id = coat) {
     return PawAnatomy.solve(p, id);
   }
   window.PawMath = { P, dirs, X, Y, Z, norm, len, frame, add, sub, times, dot, cross, lerp, mix, sat };
   window.PawRig = {
-    ANIMALS,
+    ANIMALS, ids,
     effective(id = coat) {
       return window.PawCustomize ? PawCustomize.effective(id, ANIMALS[id]) : ANIMALS[id];
     },

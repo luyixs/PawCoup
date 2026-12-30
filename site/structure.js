@@ -3,21 +3,9 @@
   'use strict';
   const { P, dirs, X, Y, Z, norm, len, frame, add, sub, times, dot, cross, lerp, mix, sat } = PawMath;
   const { sin, cos, PI, max, min, abs } = Math;
-  const { ANIMALS, ELEVATION } = PawRig,
+  const { ELEVATION } = PawRig,
     ce = cos(ELEVATION),
     se = sin(ELEVATION);
-  // Resting radius of the arched spine in a somersault, in model units.
-  const radius = {
-    panda: 34.8,
-    redpanda: 32.4,
-    beaver: 32.4,
-    rabbit: 30.6,
-    hamster: 30,
-    teddy: 31,
-    pig: 34,
-    duck: 33.2,
-    chick: 28.6,
-  };
   // Correct the length of the animated centreline without stretching the
   // tip. If a link meets the floor its remaining travel goes into the sweep.
   function settleTail(chain, rest, floor, amount) {
@@ -52,9 +40,10 @@
       pig = id === 'pig',
       duck = id === 'duck',
       chick = id === 'chick',
+      capy = id === 'capybara',
       bird = duck || chick;
     const curl = p.curl,
-      R = radius[id];
+      R = a.rollRadius;
     const yaw = p.root.yaw,
       cp = cos(p.root.pitch),
       sp = sin(p.root.pitch),
@@ -285,6 +274,11 @@
         foot.x += dir * 5.33 * p.tuck;
         foot.y += p.tuck * (3.6 + dir * 1.65);
         foot.z += p.tuck * (6.81 + dir * 4.71);
+      }
+      if (capy && p.coy) {
+        wrist = lerp(wrist, onHead(P(dir * 16.68, -13.52, 18.7)), p.coy);
+        wrist.z += 3.9 * sin(PI * p.coy);
+        shoulder.y += 2.6 * p.coy;
       }
       if (dog && p.leap) {
         foot.x += dir * 4.35 * p.leap;
@@ -614,6 +608,10 @@
       if (bird) break;
       let out = 0.5,
         length = 6.1;
+      if (capy) {
+        length = 5.47;
+        out = 0.28 + 0.23 * sin(p.clock * 2 + dir);
+      }
       if (bun) {
         length = 37.91;
         out = 0.147 + dir * 0.072 + 0.129 * (1 - p.alert);
@@ -804,6 +802,11 @@
         x = shift + reach * sin(arc);
         z = t.z - bodyL * 0.66 - 13.85 * sin(1.93 * u) - 3.18 * u * wave(-0.74);
         yy = y + 4.5 + reach * cos(arc);
+      } else if (capy) {
+        // A folded rump, with only the vestigial tail root visible in profile.
+        x = pelvis.x + 0.52 * u * wag;
+        z = t.z - bodyL * (0.79 + 0.27 * u);
+        yy = y + 0.54 - u * 1.97;
       } else if (bird) {
         x = shift + u * 2 * p.tail;
         z = t.z - bodyL * 0.59 - u * (duck ? 13.58 : 10.34);
@@ -905,6 +908,7 @@
       bird,
       duck,
       chick,
+      capy,
     };
   }
   window.PawAnatomy = { solve };

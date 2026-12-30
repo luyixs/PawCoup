@@ -9,11 +9,21 @@
   const windowAt = (t, a, b, c, d) => range(t, a, b) * (1 - range(t, c, d));
   const pulse = (x, c, w) => exp(-(((x - c) / w) ** 2)),
     lerp = (a, b, u) => a + (b - a) * u;
-  const data = PawRig.ANIMALS,
-    all = Object.keys(data);
-  const walkTime = [0.91, 0.63, 0.74, 0.65, 0.36, 0.59, 0.7, 0.62, 0.42],
-    runTime = [0.53, 0.39, 0.54, 0.44, 0.26, 0.37, 0.44, 0.43, 0.28];
+  const data = PawRig.ANIMALS;
   const signatures = {
+    capybara(p, t, u) {
+      const hold = windowAt(t, 0.13, 0.32, 0.75, 0.93);
+      p.sit = u;
+      p.prop = hold;
+      p.nod = -1.86 * pulse(t, 0.27, 0.04) + 0.5 * hold * sin(tau * t * 2);
+      p.tilt = -0.13 * hold * sin(tau * t * 2);
+      p.slide = -1.9 * hold * sin(tau * t * 2);
+      p.lookY = 0.78 * hold;
+      p.blink = windowAt(t, 0.42, 0.5, 0.64, 0.71);
+      p.blush = 0.75 * hold;
+      p.ear = 0.32 * cos(6 * tau * t) * u;
+      p.belly = 0.33 * u;
+    },
     panda(p, t, u) {
       p.sit = u;
       p.prop = windowAt(t, 0.1, 0.31, 0.83, 1);
@@ -156,6 +166,21 @@
   // Each reaction starts and ends at rest. A breath, a hold and a recovery
   // keep the important drawings readable on the small system cursor.
   const reactions = {
+    capybara(p, t, w, b) {
+      const drowse = w(0.11, 0.34, 0.63, 0.696);
+      const dip = b(0.36, 0.07) + 1.61 * b(0.59, 0.064);
+      const jolt = b(0.709, 0.047);
+      p.sit = w(0, 0.16, 0.85, 1);
+      p.nod = -4.3 * dip + 3.71 * jolt;
+      p.bob = -1.4 * dip;
+      p.tilt = -0.115 * dip + 0.14 * jolt;
+      p.blink = drowse;
+      p.ear = 0.86 * jolt - 0.34 * dip;
+      p.open = 0.48 * dip;
+      p.burst = w(0.35, 0.53, 0.6, 0.698);
+      p.root.y = 4 * jolt;
+      p.blush = w(0.715, 0.76, 0.857, 0.961);
+    },
     panda(p, t, w, b) {
       // The second hiccup is smaller. Leave a beat to look down at the tummy.
       const sit = w(0.012, 0.194, 0.835, 0.993),
@@ -373,6 +398,20 @@
   // Friendly responses. The paws, ears or bill carry the acting so that
   // each response still makes sense when the decorative marks are hidden.
   const greetings = {
+    capybara(p, t, w, b) {
+      const hug = w(0.19, 0.347, 0.68, 0.86);
+      p.sit = w(0, 0.18, 0.848, 1);
+      p.coy = hug;
+      p.joy = hug;
+      p.blush = hug;
+      p.smile = w(0.31, 0.4, 0.68, 0.79);
+      p.tilt = 0.24 * cos(tau * 2 * t) * hug;
+      p.twist = -0.14 * hug;
+      p.slide = 2.77 * sin(tau * 2 * t) * hug;
+      p.nod = 1.67 * b(0.38, 0.053) - 2.45 * b(0.54, 0.063);
+      p.heart = w(0.31, 0.461, 0.721, 0.833);
+      p.send = w(0.437, 0.7, 0.74, 0.88);
+    },
     panda(p, t, w, b) {
       const sit = w(0.012, 0.192, 0.831, 0.992),
         open = w(0.168, 0.355, 0.559, 0.753);
@@ -637,7 +676,11 @@
         p.nod = 0.53 * cos(k);
         p.squeeze = 0.19 * cos(k * 2);
         // Each animal notices something, holds for a beat and settles back.
-        if (id === 'panda') {
+        if (id === 'capybara') {
+          p.blink = max(p.blink, windowAt(t, 0.414, 0.5, 0.616, 0.68));
+          p.nod -= 1.74 * pulse(t, 0.59, 0.071);
+          p.ear += 0.31 * pulse(t, 0.79, 0.062);
+        } else if (id === 'panda') {
           p.lean = -0.148 * windowAt(t, 0.36, 0.5, 0.635, 0.784);
           p.tilt += 0.093 * pulse(t, 0.647, 0.085);
           p.nod -= 1.39 * pulse(t, 0.51, 0.081);
@@ -737,6 +780,12 @@
           p.puff = 0.127 + 0.115 * cos(k * 2 - 0.72);
           p.tail = 0.95 * cos(k - 1.74);
         }
+        if (id === 'capybara') {
+          p.slide = 1.65 * sin(k - 0.46);
+          p.bob = 0.83 * sin(k * 2);
+          p.nod = 0.64 * cos(k * 2 - 0.42);
+          p.ear = 0.25 * cos(k * 2 + 0.81);
+        }
         if (id === 'beaver') p.slide = 0.67 * sin(k - 0.32);
         if (id === 'hamster') {
           p.bob = 0.79 * sin(k * 2 - 0.51);
@@ -828,7 +877,11 @@
         p.ear = 0.3 * vibe;
         p.lean = p.open * 0.085;
         // Vary the breath, articulation and follow-through of each call.
-        if (id === 'panda') {
+        if (id === 'capybara') {
+          p.twist = 0.16 * u;
+          p.nod += 1.56 * u;
+          p.ear = 0.54 * p.open;
+        } else if (id === 'panda') {
           p.sit = 0.69 * u;
           p.belly = 0.39 * u;
           p.smile = windowAt(t, 0.481, 0.61, 0.742, 0.894);
@@ -907,6 +960,12 @@
         p.smile = smile;
         p.ear = -0.14 * load + 0.27 * rebound;
         switch (id) {
+          case 'capybara':
+            p.blink = hold;
+            p.smile = 0;
+            p.open = 0.68 * peek;
+            p.blush = 0.76 * peek;
+            break;
           case 'panda':
             p.open = 0.68 * hold;
             p.blush = 0.82 * hold;
@@ -1009,12 +1068,10 @@
         if (name === 'signature') return animal.signature;
         if (name === 'reaction' || name === 'affection') return animal[name];
         if (name === 'voice') return animal.voice;
-        const limb = id === 'duck' || id === 'chick' ? '翅' : id === 'pig' ? '蹄' : '爪';
-        return label.replace('爪', limb);
+        return label.replace('爪', animal.limbNoun);
       },
       get duration() {
-        const i = all.indexOf(PawRig.animal);
-        return name === 'walk' ? walkTime[i] : name === 'run' ? runTime[i] : duration;
+        return name === 'walk' || name === 'run' ? data[PawRig.animal][name] : duration;
       },
       pose: (t, id) => pose(name, t, id),
     };
@@ -1394,22 +1451,22 @@
       previousSound = performance.now();
       audio ??= new AudioContext();
       if (audio.state === 'suspended') audio.resume().catch(() => {});
-      const i = all.indexOf(id),
+      const [pitch, duration, count, wave = 'sine'] = data[id].call,
         voice = kind === 'voice',
         freq = voice
-          ? [405, 710, 530, 480, 1220, 334, 182, 360, 1330][i]
+          ? pitch
           : { hit: 150, roll: 260, drag: 180, sleep: 210, special: 615, fall: 135 }[kind] || 280;
       const length = voice
-        ? [0.36, 0.21, 0.17, 0.13, 0.082, 0.16, 0.22, 0.18, 0.115][i]
+        ? duration
         : kind === 'hit'
           ? 0.05
           : 0.135;
-      const repeats = voice ? [1, 2, 2, 1, 3, 2, 2, 2, 3][i] : 1;
+      const repeats = voice ? count : 1;
       for (let n = 0; n < repeats; n++) {
         const z = audio.currentTime + n * (length + 0.043),
           tone = audio.createOscillator(),
           vol = audio.createGain();
-        tone.type = voice && [5, 6, 7].includes(i) ? 'triangle' : 'sine';
+        tone.type = voice ? wave : 'sine';
         tone.frequency.setValueAtTime(freq, z);
         tone.frequency.exponentialRampToValueAtTime(freq * (voice ? 1.37 : 0.77), z + length * 0.29);
         tone.frequency.exponentialRampToValueAtTime(freq * (voice ? 0.82 : 0.46), z + length);

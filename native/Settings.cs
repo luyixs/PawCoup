@@ -38,7 +38,8 @@ sealed partial class PawCoupApp {
                 recent.Add(sample);
             }
             string pet=Option("coat",coat);
-            if(allCoats.Contains(pet))coat=pet;
+            // The page registers available IDs after configuration is read.
+            if(ValidId(pet))coat=pet;
             hotkeyModifiers=mods;hotkeyVk=vk;
             scale=scene.Scale;volume=scene.Volume;point=scene.Point;baseProfile=name;
             autoProfileEnabled=Option("auto","0")=="1";
@@ -53,7 +54,7 @@ sealed partial class PawCoupApp {
         if(migrate&&configWarning==null)WriteSettings(); // Leave settings.txt intact as a migration backup.
     }
     void SaveOptions(){
-        if(check||!saveOnClose)return;
+        if(check||!saveOnClose||!ValidId(coat))return;
         options["hotkey"]=(hotkeyModifiers&15)+","+hotkeyVk;
         options["coat"]=coat;options["profile"]=baseProfile;
         options["scale"]=baseline.Scale.ToString(CultureInfo.InvariantCulture);
@@ -257,11 +258,24 @@ sealed partial class PawCoupApp {
     readonly ToolStripMenuItem partners=new ToolStripMenuItem("切换伙伴");
     readonly ToolStripMenuItem performancesMenu=new ToolStripMenuItem("快捷表演");
     readonly Dictionary<string,string[]> labels=new Dictionary<string,string[]>();
+    static bool ValidId(string id){
+        return !string.IsNullOrEmpty(id)&&id.All(c=>(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_');
+    }
     void BuildPartners(string[] p){
+        if(p.Length!=allCoats.Length+1)throw new InvalidDataException("角色资料数量无效。");
         foreach(string entry in p.Skip(1)){
             var fields=entry.Split('|').Select(Uri.UnescapeDataString).ToArray();
-            if(fields.Length==5&&allCoats.Contains(fields[0]))labels[fields[0]]=fields;
+            if(fields.Length!=7||!allCoats.Contains(fields[0])||labels.ContainsKey(fields[0])
+                ||fields.Any(string.IsNullOrEmpty)||(fields[5]!="0"&&fields[5]!="1"))
+                throw new InvalidDataException("角色资料无效。");
+            var frames=fields[6].Split(',').Select(int.Parse).ToArray();
+            if(frames.Length!=performances.Length||frames.Any(n=>n<0||n>=sequenceFrames))
+                throw new InvalidDataException("角色关键帧无效。");
+            labels.Add(fields[0],fields);
+            captures.Add(fields[0],frames);
+            if(fields[5]=="1")staticCoats.Add(fields[0]);
         }
+        if(check)return;
         foreach(string name in allCoats){
             string id=name;
             var item=new ToolStripMenuItem(labels[id][1],null,delegate{SwitchCoat(id);});
@@ -287,7 +301,10 @@ sealed partial class PawCoupApp {
         if(!ready||!labels.ContainsKey(id))return;
         EvaluateGrowth(enabled&&!muted&&!SessionPaused);
         coat=id;stats["seen_"+coat]=1;
-        action="";UpdatePartners();WriteSettings();Sync();
+        state=action="";sleepSinceMs=0;
+        // Drop a late frame from the old animal before accounting activity for the new one.
+        waiting=false;ack=time.ElapsedMilliseconds;
+        UpdatePartners();WriteSettings();Sync();
     }
     static readonly string[] formats={"HEX","RGB","HSL"};
     readonly List<string> recent=new List<string>();

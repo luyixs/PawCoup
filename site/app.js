@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const rig = PawRig,
     library = PawClips,
-    ids = Object.keys(rig.ANIMALS);
+    ids = rig.ids;
   const clips = library.clips,
     names = library.names;
   const clamp = (n, a, b) => Math.max(a, Math.min(n, b));
@@ -235,7 +235,7 @@
         t,
         big / 2,
         high * (m.key === 'roll' ? 0.75 : 0.81),
-        Math.min(big / 151, high / (m.key === 'roll' ? 161 : rig.coat === 'rabbit' ? 157 : 141)),
+        Math.min(big / 151, high / (m.key === 'roll' ? 161 : animal().tall ? 157 : 141)),
         m.key === 'roll' ? -1.12 : m.key === 'walk' || m.key === 'stretch' ? -0.86 : -0.24,
       );
       m.drawn = t;
@@ -374,7 +374,7 @@
       }
       let f = (clock / (clips[key].duration * 1000)) % 1;
       if (!demoKey) f = reduce.matches ? 0.54 : (f + (intro ? 0.38 : 0)) % 1;
-      const k = Math.min(H / (rig.coat === 'rabbit' ? 188 : 170), W / 215, 3.65);
+      const k = Math.min(H / (animal().tall ? 188 : 170), W / 215, 3.65);
       drawBall(g);
       const pose = previewPose(
         key,
@@ -386,7 +386,7 @@
       );
       rig.draw(g, pose, {
         x: W * 0.5,
-        y: H * 0.46 + k * (rig.coat === 'rabbit' ? 40 : 34),
+        y: H * 0.46 + k * (animal().tall ? 40 : 34),
         scale: k * animal().scale,
       });
       updateBadges(key, now);
@@ -725,10 +725,10 @@
       angle = yaw();
     // Leave headroom for loading dots, long ears and expressive poses.
     // A constant scale throughout the clip prevents camera pumping.
-    const heightUnits = rig.animal === 'rabbit' ? 163 : k === 'loading' ? 161 : k === 'affection' ? 155 : 148;
+    const heightUnits = animal().tall ? 163 : k === 'loading' ? 161 : k === 'affection' ? 155 : 148;
     const factor = Math.min(w / 176, h / heightUnits, 4.8),
       u = w * 0.5,
-      v = h * 0.51 + factor * (rig.animal === 'rabbit' ? 40 : 32);
+      v = h * 0.51 + factor * (animal().tall ? 40 : 32);
     const r = factor * 68,
       ry = r * 0.27;
     disc(g, u, v, r, ry, '#ddddda');
@@ -803,7 +803,7 @@
         phase(row.key, i),
         x,
         y,
-        Math.min(row.w / 155, row.h / (row.key === 'roll' ? 161 : rig.coat === 'rabbit' ? 158 : 143)),
+        Math.min(row.w / 155, row.h / (row.key === 'roll' ? 161 : animal().tall ? 158 : 143)),
         yaw(),
       );
       if (performance.now() > until) return;
@@ -983,7 +983,7 @@
             phase(r.key, Math.round((j * (total - 1)) / (n - 1))),
             x,
             y,
-            Math.min(w / 155, h / (r.key === 'roll' ? 161 : rig.coat === 'rabbit' ? 158 : 143)),
+            Math.min(w / 155, h / (r.key === 'roll' ? 161 : animal().tall ? 158 : 143)),
             r.key === 'roll' ? -1.14 : -0.36,
           );
       }
@@ -1000,12 +1000,12 @@
     node('span', b, rig.ANIMALS[id].label);
     rig.coat = id;
     library.animal = id;
-    sample(surface(cv, 84, 84), 'sit', 0.42, 42, 73, id === 'rabbit' ? 0.694 : 0.78, -0.17);
+    sample(surface(cv, 84, 84), 'sit', 0.42, 42, 73, rig.ANIMALS[id].iconScale, -0.17);
   }
   $('customize').onclick = PawCustomize.mount($('atelier'), () => rig.animal, (id, raw) => {
     store('look.' + id, raw);
     const icon = $('animals').querySelector('[data-coat="' + id + '"] canvas');
-    sample(surface(icon, 84, 84), 'sit', 0.42, 42, 73, id === 'rabbit' ? 0.694 : 0.78, -0.17);
+    sample(surface(icon, 84, 84), 'sit', 0.42, 42, 73, rig.ANIMALS[id].iconScale, -0.17);
     shownFrame = '';
     sqStamp = -1;
     for (const m of moves) m.drawn = null;

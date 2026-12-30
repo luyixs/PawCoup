@@ -98,6 +98,8 @@
     const hat = mount(onHead(P(bun ? 0 : -1.7, hy * (bird ? 0.94 : 0.91), bird ? 6.9 : 4.3)),
       size * headFactor * hx / 25, headSpin, bun ? 0 : 0.13);
     const { egg, line } = hat;
+    // The fruit takes the head slot during the capybara's balancing act.
+    if (r.capy && p.prop > 0.04) outfit = { ...outfit, head: 'none' };
     switch (outfit.head) {
       case 'beret': // 4
         egg([0, 1.2, 0], [10.3, 2.4, 9.8], '#244960');

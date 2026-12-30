@@ -167,6 +167,9 @@
   // A single hand-drawn beat for each animal. Store paths in local model
   // units so that the filmstrip, live cursor and transparent PNG all agree.
   const notes = {
+    capybara: [1, 8, -0.92, 0.08, [
+      ['#619cad', 'M-6 -8 H6 V-5 L-2 5 H6 V8 H-6 V5 L2 -5 H-6Z'],
+    ]],
     panda: [
       -1,
       9,
@@ -292,7 +295,7 @@
       }
       return { x, y, s, angle: r.bun ? 0 : 0.26 * side, layers: notes.beaver[4] };
     }
-    if (!(p.burst > 0.029)) return null;
+    if (!(p.burst > 0.029) || !Object.hasOwn(notes, r.id)) return null;
     const [side, offset, level, angle, layers] = notes[r.id];
     const [w, h] = r.a.head;
     const s = p.burst * (1 + 0.076 * sin(PI * p.burst));

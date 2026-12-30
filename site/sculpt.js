@@ -47,6 +47,7 @@
       bird,
       duck,
       chick,
+      capy,
       head,
       headSpin,
       onHead,
@@ -680,6 +681,7 @@
       }
     }
     bone = 'Tail';
+    if (capy) span(tail[0], tail[12], 3.9, 2.83, fur, 1, 3.9, 0.33, Y);
     if (bird) {
       span(tail[0], tail[8], duck ? 9.8 : 7.59, 8.12, fur, 1, 6.12, 1.17, Y);
       bone = 'TailTip';
@@ -872,7 +874,10 @@
     const pinnae = [];
     for (const { dir, base, mid, tip } of ears) {
       bone = 'Ear' + (dir < 0 ? '.L' : '.R');
-      if (panda) {
+      if (capy) {
+        egg(mid, earRadius([5.45, 6.23, 3.72]), dark, 2, 2.1, 0, -0.21, dir * 0.34, -dir * 0.49);
+        egg(add(mid, P(0, 0.19, 2.56)), earRadius([3.1, 3.91, 2.47]), shade, -2, 0.89);
+      } else if (panda) {
         egg(mid, earRadius([8.21, 8.43, 6.75]), dark, 2, 2.9, 0, 0, dir * 0.29, -dir * 0.41);
       } else if (red) {
         // Rounded triangle with a cream perimeter and a smaller inset.
@@ -1018,6 +1023,23 @@
     }
     bone = 'Head';
     const mouthY = -hy * 0.303;
+    if (capy) {
+      // Long blunt muzzle, two small nostrils, soft cheek marks.
+      egg(P(0, -6.76, hz - 0.42), [13.52, 9.4, 8.34], shade, 2, 3.8);
+      for (const d of dirs) {
+        face(P(d * 3.35, -3.78, hz + 7.17), [1.42, 1.01, 1.23], nose, 0, -0.21 * d);
+        pigment(P(d * 17, -5.74, 15.32), [4.25, 1.93, 6], pink, 0.17 * d, 1.31);
+      }
+      const depth = hz + 7.98;
+      if (p.open > 0.09) face(P(0, -9.3, depth - 0.6), [2.3, 3.31 * p.open, 1.02], ink, 2);
+      else arc(P(-4.1, -7.7, depth - 0.25), P(0, -9.2 - p.joy, depth + 0.46), P(4.1, -7.7, depth - 0.25), 0.59, ink);
+      if (p.prop > 0.04) {
+        const u = p.prop;
+        const fruit = P(0.87 * sin(2 * p.clock), hy + 6.42 * u, 0.1);
+        egg(fruit, [8.24 * u, 7.27 * u, 8.24 * u], '#ff9225', 4, 1.2);
+        egg(add(fruit, P(3.1 * u, 7.95 * u, 0)), [4.2 * u, 1.31 * u, 2.4 * u], '#659344', 4, 0.61, 0, 0, 0, 0.39);
+      }
+    }
     if (panda) {
       egg(P(0, mouthY, hz * 0.922), [8.2, 5.6, 3.55], cream, 2, 2.85);
       for (const d of dirs) {
@@ -1222,7 +1244,7 @@
                       : chick
                         ? 0.442
                         : 0.465);
-    const eyeY = ham ? -0.23 : bun ? -0.88 : dog ? 0.65 : pig ? -0.79 : duck ? -3.34 : chick ? -1.87 : -1.55;
+    const eyeY = capy ? 2.13 : ham ? -0.23 : bun ? -0.88 : dog ? 0.65 : pig ? -0.79 : duck ? -3.34 : chick ? -1.87 : -1.55;
     for (const d of dirs) {
       const x = d * (dEye - (ham ? 0.9 * p.joy : 0)),
         y = eyeY,
@@ -1243,7 +1265,7 @@
                       : bird
                         ? 0.91
                         : 0.879);
-      const rad = panda
+      const rad = capy ? 3.16 : panda
         ? 3.27
         : red
           ? 3.26
@@ -1408,7 +1430,7 @@
             '#754027',
           );
         }
-        const eyeH = rad * 1.14 * max(0.1, shine);
+        const eyeH = rad * (capy ? 0.8 : 1.14) * max(0.1, shine);
         if (panda) face(P(vx, vy, z + 0.06), [rad + 0.46, eyeH + 0.46, 1.63], '#352b34', 0, 0, d * 0.35);
         face(P(vx, vy, z + 0.4), [rad, eyeH, 2.51], panda ? '#14111b' : ink, 1, -d * 0.05, d * 0.34);
       }

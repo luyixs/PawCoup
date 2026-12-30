@@ -3,7 +3,7 @@
   'use strict';
   const { pick, sample, png, loop, framing, plan } = PawStickers;
   const $ = (key) => document.getElementById('album-' + key);
-  const ids = Object.keys(PawRig.ANIMALS);
+  const ids = PawRig.ids;
   function download(blob, name) {
     const a = document.createElement('a');
     const url = URL.createObjectURL(blob);
@@ -49,7 +49,7 @@
     function select(id, replay = false) {
       spec = pick(id, series);
       const number = ids.indexOf(id) + 1;
-      $('name').textContent = '0' + number + ' / 09　' + (series === 'sit' ? '日常' : spec.label);
+      $('name').textContent = String(number).padStart(2, '0') + ' / ' + String(ids.length).padStart(2, '0') + '　' + (series === 'sit' ? '日常' : spec.label);
       $('title').textContent = spec.name;
       if (!busy) $('status').textContent = '';
       for (const el of $('tabs').children) el.setAttribute('aria-pressed', String(series === el.dataset.series));

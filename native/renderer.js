@@ -11,18 +11,7 @@
   const ctx = surface.getContext('2d', { willReadFrequently: true }),
     TAU = 2 * Math.PI;
   const animals = PawRig.ANIMALS,
-    ids = Object.keys(animals);
-  const steps = {
-    panda: '慢走',
-    redpanda: '轻跑',
-    beaver: '踱步',
-    rabbit: '蹦跳',
-    hamster: '碎步',
-    teddy: '小跑',
-    pig: '散步',
-    duck: '摇摆走',
-    chick: '碎步',
-  };
+    ids = PawRig.ids;
   let pixels = null,
     limit = 0,
     active = false,
@@ -54,7 +43,7 @@
   function drawIcon(cv, id) {
     select(id);
     cv.width = cv.height = 144;
-    drawSample(cv.getContext('2d'), 'sit', 0.36, 72, 120, id === 'rabbit' ? 1.08 : 1.26, -0.16);
+    drawSample(cv.getContext('2d'), 'sit', 0.36, 72, 120, animals[id].sitScale, -0.16);
   }
   const icons = ids.map((id) => {
     const button = document.createElement('button'),
@@ -94,7 +83,10 @@
   });
   $('atelier').onclose = flushLooks;
   function configUI(msg) {
-    if (config.coat !== msg.coat || !start) {
+    const switched = config.coat !== msg.coat;
+    if (switched && $('atelier').open) $('atelier').close();
+    if (switched && $('info').open) $('info').close();
+    if (switched || !start) {
       reset();
       chooseClip('signature');
     }
@@ -102,16 +94,22 @@
     active = msg.active;
     select(msg.coat);
     const id = msg.coat,
-      animal = animals[id],
-      wings = id === 'duck' || id === 'chick';
+      animal = animals[id];
     icons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coat === id)));
+    if (switched) {
+      icons[ids.indexOf(id)].scrollIntoView({ block: 'nearest' });
+      if ($('settings').open) gestures(gestureKeys.map((key) => $(key).value));
+    }
     $('animal').textContent = animal.label;
+    const files = document.querySelector('[data-open="files"]');
+    files.textContent = animal.staticCursors ? '指针文件' : '实时光标';
+    files.title = animal.staticCursors ? '打开已导出的静态指针目录' : '当前伙伴暂未导出静态指针文件';
     $('voice').textContent = animal.voice;
     $('signature').textContent = animal.signature;
     $('reaction').textContent = animal.reaction;
     $('affection').textContent = animal.affection;
-    $('walk').textContent = steps[id];
-    $('paws').textContent = wings ? '展翅' : id === 'pig' ? '抬蹄' : '挥爪';
+    $('walk').textContent = animal.walkLabel;
+    $('paws').textContent = animal.limbLabel;
     $('guide').textContent = '轻摇鼠标，看看' + animal.label + '怎么' + animal.signature;
     $('percent').textContent = msg.scale + '%';
     $('vol').textContent = msg.volume ? msg.volume + '%' : '关闭';
@@ -199,7 +197,7 @@
       paint.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint.clearRect(0, 0, w, h);
       const k =
-        Math.min(w / 181, h / (config.coat === 'rabbit' ? 164 : 151), 2.95) *
+        Math.min(w / 181, h / (animals[config.coat].tall ? 164 : 151), 2.95) *
         Math.min(1.06, Math.sqrt(config.scale / 100));
       const x = w / 2,
         y = h * 0.765;
@@ -251,7 +249,10 @@
     const command = data[13],
       k = 1.16 * characterScale() * config.scale * 0.01 * zoom * (role === 1 ? 0.72 : 1);
     if (!controller || last.w !== w || last.h !== h || now - last.t > 500) {
+      // A badge can arrive before the first draw of a newly selected partner.
+      const queuedBadge = bubble;
       reset();
+      bubble = queuedBadge;
       controller = makeController(x, y, w, h, k);
     }
     const dt = last ? Math.max(0.001, Math.min(0.05, (now - last.t) * 0.001)) : 1 / 60;
@@ -469,11 +470,11 @@
   }
   function describe(id) {
     const a = animals[config.coat];
-    const limb = config.coat === 'duck' || config.coat === 'chick' ? '翅' : config.coat === 'pig' ? '蹄' : '爪';
+    const limb = a.limbNoun;
     return (
       {
         idle: '待机',
-        walk: steps[config.coat],
+        walk: a.walkLabel,
         run: '快跑',
         sit: '坐下',
         lieDown: '趴下',
@@ -703,6 +704,6 @@
   send('loaded ' + ids.join(','));
   send('partners ' + ids.map((id) => {
     const a = animals[id];
-    return [id, a.label, a.signature, a.reaction, a.affection].map(encodeURIComponent).join('|');
+    return [id, a.label, a.signature, a.reaction, a.affection, Number(a.staticCursors), a.captures.join(',')].map(encodeURIComponent).join('|');
   }).join(' '));
 })();

@@ -5,6 +5,11 @@
   const ratios = { head: ['头部', 0.9, 1.15], body: ['腰身', 0.88, 1.12], ear: ['耳朵', 0.85, 1.18] };
   const recipes = new Map(), resolved = new Map(), versions = new Map();
   const palettes = {
+    capybara: [
+      ['红茶', 'b1744a 864533 e7ab77 663622 ff9c78 402524'],
+      ['麦芽', 'dfb773 af7643 fce1b8 825337 f49b72 533332'],
+      ['桂花蜜', 'eda34f c37037 ffe1a3 8c4930 ff9863 493136'],
+    ],
     panda: [
       ['奶咖', 'fff4de 643c36 fff8ea 53342f f89e88 41232a'],
       ['青瓷', 'effbf5 225960 e6faff 254653 fba793 273148'],

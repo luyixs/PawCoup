@@ -35,12 +35,12 @@ sealed partial class PawCoupApp {
         new Achievement("palette","调色师","尝试换色 · 限定毛色",a=>a.Value("customTries")>0,"限定毛色"),
         new Achievement("style","搭配新手","佩戴一件配饰",a=>a.Value("dressTries")>0),
         new Achievement("crew","新朋友","认识三位伙伴",a=>a.PartnersSeen()>=3),
-        new Achievement("family","大家庭","认识全部伙伴",a=>a.PartnersSeen()==allCoats.Length),
+        new Achievement("family","大家庭","认识全部伙伴",a=>a.PartnersSeen()==a.allCoats.Length),
         new Achievement("week","七日之约","累计陪伴七天",a=>a.Value("days")>=7),
         new Achievement("hour","慢时光","累计陪伴一小时",a=>a.Value("activeMin")+a.activeMs/60000>=60),
         new Achievement("hundred","心有灵犀","累计点击一百次",a=>a.Value("clicks")>=100),
-        new Achievement("crown","默契搭档","任一伙伴达到 Lv.3 · 小皇冠",a=>allCoats.Any(id=>a.Level(id)>=3),"小皇冠"),
-        new Achievement("best","形影不离","任一伙伴达到 Lv.10",a=>allCoats.Any(id=>a.Level(id)==10))
+        new Achievement("crown","默契搭档","任一伙伴达到 Lv.3 · 小皇冠",a=>a.allCoats.Any(id=>a.Level(id)>=3),"小皇冠"),
+        new Achievement("best","形影不离","任一伙伴达到 Lv.10",a=>a.allCoats.Any(id=>a.Level(id)==10))
     };
     void TrackDay(){
         int today=int.Parse(DateTime.Now.ToString("yyyyMMdd",CultureInfo.InvariantCulture),CultureInfo.InvariantCulture);

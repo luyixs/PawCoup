@@ -4,35 +4,13 @@
   'use strict';
   const { ANIMALS } = PawRig,
     { clips } = PawClips;
-  const moments = {
-    panda: 0.57,
-    redpanda: 0.51,
-    beaver: 0.286,
-    rabbit: 0.457,
-    hamster: 0.48,
-    teddy: 0.44,
-    pig: 0.593,
-    duck: 0.45,
-    chick: 0.825,
-  };
-  const yaw = {
-    panda: -0.13,
-    redpanda: -0.11,
-    beaver: -0.07,
-    rabbit: -0.11,
-    hamster: -0.094,
-    teddy: -0.17,
-    pig: -0.11,
-    duck: -0.089,
-    chick: -0.175,
-  };
   function pick(id, key = 'reaction') {
     const a = ANIMALS[id],
       clip = clips[key];
     const last = clip.frames - (clip.loop ? 0 : 1);
     const instant =
-      key === 'affection' ? a.warmPeak : key === 'reaction' ? a.peak : key === 'signature' ? moments[id] : 0.107;
-    const angle = yaw[id],
+      key === 'affection' ? a.warmPeak : key === 'reaction' ? a.peak : key === 'signature' ? a.stickerMoment : 0.107;
+    const angle = a.stickerYaw,
       name = key === 'sit' ? a.label : a[key];
     const frame = Math.round(instant * last);
     // Snap the hero to the same discrete drawing the inspector opens.

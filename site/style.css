@@ -135,10 +135,15 @@ header {
   height: 36px;
 }
 #animals {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
   margin: 0 auto;
   gap: clamp(3px, 0.66vw, 16px);
 }
 #animals button {
+  flex-shrink: 0;
   position: relative;
   padding: 0;
   flex-direction: column;
