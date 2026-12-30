@@ -6,6 +6,8 @@
 .atelier-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
 .atelier button,.atelier select{font:inherit;background:#e6e5df;border:0;color:inherit;cursor:pointer;padding:6px 12px;border-radius:18px;min-height:32px}
 .atelier button:hover,.atelier button[aria-pressed=true]{background:#efbd4c}
+.atelier .extras select{display:block;font-size:13px;margin-top:4px;max-width:115px}
+.atelier .extras label{font-size:12px}
 .atelier .palette label{display:grid;gap:4px;justify-items:center;font-size:12px}
 .atelier input[type=color]{border:1px solid #0002;border-radius:10px;background:white;padding:2px;width:36px;height:32px;cursor:pointer}
 .atelier .ratios label{display:grid;align-items:center;grid-template-columns:3em 1fr 3em;gap:8px;min-height:33px}

@@ -1222,9 +1222,10 @@
                       : chick
                         ? 0.442
                         : 0.465);
+    const eyeY = ham ? -0.23 : bun ? -0.88 : dog ? 0.65 : pig ? -0.79 : duck ? -3.34 : chick ? -1.87 : -1.55;
     for (const d of dirs) {
       const x = d * (dEye - (ham ? 0.9 * p.joy : 0)),
-        y = ham ? -0.23 : bun ? -0.88 : dog ? 0.65 : pig ? -0.79 : duck ? -3.34 : chick ? -1.87 : -1.55,
+        y = eyeY,
         z =
           hz *
           (panda
@@ -1967,6 +1968,10 @@
         0.12,
         headSpin(Z),
       );
+    }
+    if (window.PawAccessories) {
+      bone = 'Head';
+      PawAccessories.emit(r, p, PawAccessories.active(id), { oval, span, eyeX: dEye, eyeY });
     }
   }
   window.PawSculpt = { sculpt };

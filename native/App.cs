@@ -279,6 +279,7 @@ sealed partial class PawCoupApp : Form {
             .Replace("{{ATELIER_STYLE}}",File.ReadAllText(Path.Combine(root,"site","atelier.css")))
             .Replace("{{FORMS}}",Script("site","forms.js"))
             .Replace("{{CUSTOMIZE}}",Script("site","customize.js"))
+            .Replace("{{ACCESSORIES}}",Script("site","accessories.js"))
             .Replace("{{PIXELS}}",Script("site","pixels.js"))
             .Replace("{{RIG}}",Script("site","rig.js"))
             .Replace("{{STRUCTURE}}",Script("site","structure.js"))

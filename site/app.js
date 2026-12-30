@@ -39,6 +39,7 @@
     } catch {}
   }
   for (const id of ids) {
+    // The same recipe restores the palette, proportions and all three accessory slots.
     const recipe = read('look.' + id, '');
     if (recipe) try { PawCustomize.restore(id, recipe); } catch { /* keep malformed data for manual recovery */ }
   }

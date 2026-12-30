@@ -79,11 +79,12 @@
     for (const [id, value] of unsavedLooks) send('saveLook ' + id + ' ' + encodeURIComponent(value));
     unsavedLooks.clear();
   }
-  $('customize').onclick = PawCustomize.mount($('atelier'), () => config.coat, (id, raw) => {
+  $('customize').onclick = PawCustomize.mount($('atelier'), () => config.coat, (id, raw, discrete) => {
     invalidateIcon(id);
     unsavedLooks.set(id, raw);
     clearTimeout(lookTimer);
-    lookTimer = setTimeout(flushLooks, 160);
+    if (discrete) flushLooks();
+    else lookTimer = setTimeout(flushLooks, 160);
   });
   $('atelier').onclose = flushLooks;
   function configUI(msg) {

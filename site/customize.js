@@ -84,6 +84,7 @@
       if (!Number.isInteger(data.preset) || !presets[id]?.[data.preset]) throw Error('未知预设');
       result.preset = data.preset;
     }
+    if (window.PawAccessories) result.outfit = PawAccessories.parse(data.outfit);
     return result;
   }
   const read = (id) => recipes.get(id) || base(id);
@@ -94,7 +95,9 @@
     window.PawStickers?.invalidate?.(id);
   }
   function restore(id, raw) {
-    recipes.set(id, parse(raw, id));
+    const recipe = parse(raw, id);
+    recipes.set(id, recipe);
+    window.PawAccessories?.set(id, recipe.outfit);
     invalidate(id);
   }
   function resolveAnimal(id, animal, override = read(id)) {
@@ -149,7 +152,7 @@
         if (rebuild) populate();
         else preview();
         output.textContent = '';
-        changed(id, serialize(id));
+        changed(id, serialize(id), rebuild);
       } catch (err) { output.textContent = err.message; }
     }
     function populate() {
@@ -190,6 +193,8 @@
         label.append(key === 'ear' && !animal.ear[1] ? '冠羽' : name, input, percent);
         sliders.append(label);
       }
+      window.PawAccessories?.controls(find('.extras'), read(id).outfit || {}, (outfit) =>
+        apply({ ...read(id), outfit }, true));
       preview();
     }
     find('.reset').onclick = () => { area.value = ''; apply(base(id), true); };
