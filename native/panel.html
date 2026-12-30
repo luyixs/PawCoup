@@ -161,7 +161,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
  <div id="shortcut" data-section hidden>
    <p>启用期间按此组合键，立即恢复系统光标。录制时使用 Ctrl、Alt 或 Shift 搭配字母、数字、F1–F12 或 Pause。按 Esc 取消录制。</p>
    <div class="tools"><select id="keyChoice" aria-label="恢复热键"></select><button id="captureKey">录制</button></div>
-   <button class="save" id="saveHotkey">保存热键</button>
+   <div class="tools"><button class="save" id="saveHotkey">保存热键</button><button data-open="restore">立即恢复系统光标</button></div>
  </div>
  <div id="scenes" data-section hidden>
    <p id="currentScene"></p>

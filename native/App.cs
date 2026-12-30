@@ -16,6 +16,7 @@ using Microsoft.Win32;
 sealed partial class PawCoupApp : Form {
     static readonly string root=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PawCoupLocal");
+    static readonly string optionsPath=Path.Combine(data,"config.ini");
     static readonly string prefs=Path.Combine(data,"settings.txt");
     static readonly string evidence=Path.Combine(root,"checks");
     const string title="PawCoup · 桌面光标";
@@ -36,6 +37,9 @@ sealed partial class PawCoupApp : Form {
     CoreWebView2 core;
     CoreWebView2SharedBuffer shared;
     Guard guard;
+    Task releasing=Task.FromResult(0);
+    bool locked,suspended,recovering,guardFailed;
+    bool SessionPaused{get{return locked||suspended;}}
     Layer layer;
     bool ready,enabled,waiting,paused,closing,hotkey,point=true,subscribed;
     bool saveOnClose=true;
@@ -79,7 +83,7 @@ sealed partial class PawCoupApp : Form {
         if(test||start){Opacity=0;ShowInTaskbar=!test;}
         if(test){StartPosition=FormStartPosition.Manual;Location=new Point(-16300,-16300);}
         Directory.CreateDirectory(data);
-        if(!test){ReadSettings();ReadStats();ReadOptions();LoadProfiles();LoadTools();LoadBreak();}else Directory.CreateDirectory(evidence);
+        if(!test){ReadSettings();ReadStats();}else Directory.CreateDirectory(evidence);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;Controls.Add(view);
         if(!test)SetupTray();
         ticks.Tick+=delegate{try{Tick();}catch(Exception ex){Fault(ex);}};
@@ -87,7 +91,8 @@ sealed partial class PawCoupApp : Form {
             try{await LoadRenderer();}catch(Exception ex){Fault(ex);}
         };
         Resize+=delegate{if(WindowState==FormWindowState.Minimized&&ready&&!check)ToTray();};
-        FormClosing+=delegate{closing=true;Stop();tray.Visible=false;if(!test){if(saveOnClose)WriteStats();if(saveOnClose)WriteSettings();Result=0;}};
+        FormClosing+=delegate{closing=true;Stop();tray.Visible=false;
+            try{releasing.GetAwaiter().GetResult();}catch{if(!check)Win.Restore();}if(!test){if(saveOnClose)WriteSettings();pendingStats.Wait();Result=0;}};
         FormClosed+=delegate{
             tray.Dispose();ticks.Dispose();if(layer!=null)layer.Dispose();
             if(shared!=null)shared.Dispose();view.Dispose();
@@ -103,26 +108,6 @@ sealed partial class PawCoupApp : Form {
                 if(value)key.SetValue(startupName,StartupLine);else key.DeleteValue(startupName,false);
             }
         }
-    }
-    void ReadSettings(){
-        try{
-            var parts=File.ReadAllText(prefs).Trim().Split(' ');
-            if(parts.Length<4)return;
-            int s=int.Parse(parts[1]),v=int.Parse(parts[2]);
-            if(s<45||s>150||v<0||v>100)return;
-            // Retiring an animal must not discard the user's size, sound or gesture preferences.
-            if(Array.IndexOf(allCoats,parts[0])>=0)coat=parts[0];
-            scale=s;volume=v;point=parts[3]=="1";
-            if(parts.Length>=5&&Array.IndexOf(profileNames,parts[4])>=0)baseProfile=parts[4];
-        }catch{}
-    }
-    void WriteSettings(){
-        if(check||!saveOnClose)return;
-        try{
-            string fresh=prefs+".new";
-            File.WriteAllText(fresh,coat+" "+baseline.Scale+" "+baseline.Volume+" "+(baseline.Point?1:0)+" "+baseProfile);
-            if(File.Exists(prefs))File.Replace(fresh,prefs,prefs+".bak");else File.Move(fresh,prefs);
-        }catch{}
     }
     // --- interaction stats: local only, best-effort, atomic writes ---
     static string StatPath(){return Path.Combine(data,statName);}
@@ -141,17 +126,20 @@ sealed partial class PawCoupApp : Form {
                 if(kv[0].StartsWith("pose_",StringComparison.Ordinal))Bump("pose_"+ActionName(kv[0].Substring(5)),v);
                 else stats[kv[0]]=v;
             }
-        }catch{}
+        }catch(FileNotFoundException){}
+        catch{unreadableStats=true;configWarning="无法读取互动足迹，原文件不会被覆盖。";}
     }
+    Task pendingStats=Task.FromResult(0);
+    bool unreadableStats;
     void WriteStats(){
-        if(check||!saveOnClose)return;
-        try{
-            var sb=new StringBuilder();
-            foreach(var kv in stats)sb.Append(kv.Key).Append(' ').Append(kv.Value).Append("\r\n");
-            string fresh=StatPath()+".new";
-            File.WriteAllText(fresh,sb.ToString());
-            if(File.Exists(StatPath()))File.Replace(fresh,StatPath(),StatPath()+".bak");else File.Move(fresh,StatPath());
-        }catch{}
+        if(check||!saveOnClose||unreadableStats)return;
+        var sb=new StringBuilder();
+        foreach(var kv in stats)sb.Append(kv.Key).Append(' ').Append(kv.Value).Append("\r\n");
+        string snapshot=sb.ToString();
+        pendingStats=pendingStats.ContinueWith(delegate(Task previous){
+            try{AppConfig.AtomicWrite(StatPath(),snapshot);}
+            catch(IOException){}catch(UnauthorizedAccessException){}
+        },TaskScheduler.Default);
     }
     void Bump(string key,int n=1){int v;stats.TryGetValue(key,out v);stats[key]=v+n;}
     string JsonStats(){
@@ -240,6 +228,7 @@ sealed partial class PawCoupApp : Form {
         Activate();Win.SetForegroundWindow(Handle);Post("show");
     }
     void Open(string part){
+        if(part=="restore"){RestoreNow();return;}
         if(part=="tray"){ToTray();return;}
         if(part=="record"){ToggleRecord();return;}
         if(part=="files"){Process.Start("explorer.exe","\""+Path.Combine(root,"cursors")+"\"");return;}
@@ -336,6 +325,7 @@ sealed partial class PawCoupApp : Form {
         if(p[0]=="partners"){if(!check)BuildPartners(p);return;}
         if(p[0]=="ready"){
             ready=true;layer=new Layer();Sync();NotifyHotkey();BreakStatus(true);
+            if(configWarning!=null)Post("note "+configWarning);
             if(check){BeginInvoke(new Action(BeginTest));}
             else ticks.Interval=100;
             if(!check&&auto){ControlChange(true);if(enabled)ToTray();else BringBack();}
@@ -365,10 +355,11 @@ sealed partial class PawCoupApp : Form {
     }
     void ControlChange(bool on){
         if(!ready||closing)return;
-        try{if(on&&!enabled)StartActive();else if(!on)Stop();Sync();}
+        try{if(on&&!enabled&&!recovering)StartActive();else if(!on)Stop();Sync();}
         catch(Exception e){Fault(e);}
     }
     void StartActive(){
+        if(guardFailed)throw new Exception("保护进程异常，请退出后重新打开 PawCoup。");
         if(!check){
             hotkey=Win.RegisterHotKey(Handle,hotkeyId,hotkeyModifiers,hotkeyVk);
             if(!hotkey){BringBack();Post("hotkeyConflict");return;}
@@ -381,6 +372,7 @@ sealed partial class PawCoupApp : Form {
         if(!check){
             LoadDeny();LoadGestures();
             sessionReg=Win.WTSRegisterSessionNotification(Handle,0);
+            if(!sessionReg)throw new Exception("无法接收锁屏通知，已取消启用。");
             int today=int.Parse(DateTime.Now.ToString("yyyyMMdd"),CultureInfo.InvariantCulture);
             int lastDay;stats.TryGetValue("lastDay",out lastDay);
             if(lastDay!=today){stats["lastDay"]=today;Bump("days");}
@@ -398,22 +390,49 @@ sealed partial class PawCoupApp : Form {
     }
     void ReleaseGuard(){
         waiting=false;
-        if(guard!=null){guard.Dispose();guard=null;}
+        if(guard!=null){
+            Guard old=guard;guard=null;old.Cancel();
+            releasing=Task.Run(()=>old.Dispose());
+            ObserveRelease(releasing);
+        }
         if(layer!=null)layer.Hide();
         ack=time.ElapsedMilliseconds;
+    }
+    async void ObserveRelease(Task task){
+        try{
+            await task;
+            if(!closing&&enabled&&releasing==task){Lookup();ack=lastNow=time.ElapsedMilliseconds;}
+        }catch(Exception e){
+            guardFailed=true;
+            if(!closing)Fault(e);
+        }
+    }
+    async void RestoreNow(){
+        if(closing||check||recovering)return;
+        recovering=true;
+        try{
+            Stop();
+            try{await releasing;}catch{/* retry the system restore below */}
+            bool ok=await Task.Run(()=>Win.Restore());
+            if(!closing){Sync();Post("note "+(ok?"已恢复系统光标。":"恢复失败，请在 Windows 鼠标属性中重新应用指针方案。"));}
+        }catch(Exception e){if(!closing)MessageBox.Show(e.Message,title);}
+        finally{recovering=false;}
     }
     void Stop(){
         ResetStatus();
         sleepSinceMs=0;
         enabled=false;waiting=false;paused=false;muted=false;
-        if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
+        ReleaseGuard();
+        if(autoAppliedProfile!=null){
+            autoAppliedProfile=null;scale=baseline.Scale;volume=baseline.Volume;point=baseline.Point;UpdateProfileChecks();
+        }
         lastProcess=null;
         if(recording){recording=false;recordFrames.Clear();recordDelay.Clear();}
         int mins=(int)(activeMs/60000);if(activeMs%60000>=30000)mins++;
         if(mins>0)Bump("activeMin",mins);
         activeMs=0;
         WriteStats();
-        ReleaseGuard();
+        locked=false;
         if(hotkey){Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;}
         if(subscribed){Win.RegisterMouse(Handle,false);subscribed=false;}
         if(sessionReg){Win.WTSUnRegisterSessionNotification(Handle);sessionReg=false;}
@@ -425,7 +444,10 @@ sealed partial class PawCoupApp : Form {
         try{Stop();}catch{}
         if(check){Fail(ex);return;}
         if(!wasReady){ticks.Stop();MessageBox.Show("初始化失败。请确认 WebView2 运行时与配套文件齐全。\n"+ex.Message,title);Close();return;}
-        BringBack();Sync();Post("note "+ex.Message);
+        if(recovering)return;
+        try{BringBack();Sync();Post("note 光标已停用。"+ex.Message);}catch{}
+        if(MessageBox.Show("光标已停用。\n"+ex.Message+"\n立即重新应用 Windows 系统光标？",
+            title,MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes)RestoreNow();
     }
 
     void Tick(){
@@ -434,9 +456,12 @@ sealed partial class PawCoupApp : Form {
         }
         if(!enabled)return;
         long now=time.ElapsedMilliseconds;
+        if(SessionPaused||recovering||!releasing.IsCompleted||releasing.IsFaulted){
+            lastNow=ack=now;return;
+        }
         if(now-ack>2300)throw new TimeoutException("渲染超时，已停止光标。");
         if(recording&&now-recordStart>3600&&recordFrames.Count==0){recording=false;Post("note 未捕获到画面，录制已取消。");}
-        if(guard!=null)guard.Pulse();
+        if(guard!=null&&guard.Pulse())Lookup();
         if(waiting||check)return;
         long delta=now-lastNow;
         lastNow=now;
@@ -447,7 +472,7 @@ sealed partial class PawCoupApp : Form {
             TickBreak(now,delta);
         }else sleepSinceMs=0;
         if(now-statStamp>60000){statStamp=now;WriteStats();}
-        if(muted){wheel=edges=oldButtons=0;ack=now;return;}
+        if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
         Win.CursorInfo ci=new Win.CursorInfo();ci.size=Marshal.SizeOf(ci);
         int role;
         if(!Win.GetCursorInfo(ref ci)||ci.flags!=1||!cursors.TryGetValue(ci.handle,out role)){
@@ -461,7 +486,7 @@ sealed partial class PawCoupApp : Form {
         var nearest=Win.MonitorFromPoint(p,2);
         if(screen!=nearest){
             screen=nearest;uint dx,dy;
-            dpi=Win.GetDpiForMonitor(nearest,0,out dx,out dy)==0?Math.Min(2.0,dx/96.0):1;
+            dpi=nearest!=IntPtr.Zero&&Win.GetDpiForMonitor(nearest,0,out dx,out dy)==0&&dx>0?Math.Min(2.0,dx/96.0):1;
             bounds=SystemInformation.VirtualScreen;
         }
         int buttons=(Win.GetAsyncKeyState(1)<0?1:0)|(Win.GetAsyncKeyState(2)<0?2:0)|(Win.GetAsyncKeyState(4)<0?4:0);
@@ -526,15 +551,36 @@ sealed partial class PawCoupApp : Form {
         int delay=p[5]=="sleep"?37:MotionTick;
         if(ticks.Interval!=delay)ticks.Interval=delay;
     }
+    const int WM_WTSSESSION_CHANGE=0x02B1,WM_POWERBROADCAST=0x0218,WM_DISPLAYCHANGE=0x007E,WM_DPICHANGED=0x02E0;
+    const int WTS_SESSION_LOCK=7,WTS_SESSION_UNLOCK=8,PBT_APMSUSPEND=4,PBT_APMRESUMEAUTOMATIC=18;
+    void ResetDesktop(){
+        ReleaseGuard();ResetStatus();Post("hide");
+        screen=IntPtr.Zero;bounds=SystemInformation.VirtualScreen;dpi=1;
+        wheel=edges=oldButtons=oldVolume=0;
+        lastLeftAt=midAt=sleepSinceMs=0;state=action="";
+        paused=false;lastNow=ack=time.ElapsedMilliseconds;denyStamp=-501;
+        if(!SessionPaused)Lookup();
+    }
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x312&&hotkey&&m.WParam.ToInt32()==hotkeyId){ControlChange(false);BringBack();return;}
-        if(m.Msg==0x8001){BringBack();return;}
-        if(m.Msg==0x8002){ControlChange(false);return;}
-        // suspend / session lock: hand the system cursor back immediately
-        if(m.Msg==0x218&&m.WParam.ToInt32()==4){if(enabled)Post("note 系统挂起，已恢复系统光标。");ControlChange(false);return;}
-        if(m.Msg==0x24b&&m.WParam.ToInt32()==7){if(enabled)Post("note 已锁屏，恢复系统光标。");ControlChange(false);return;}
-        if(enabled&&m.Msg==0xff)Win.Mouse(m.LParam,ref wheel,ref edges);
-        if(enabled&&m.Msg==0x7e){screen=IntPtr.Zero;bounds=SystemInformation.VirtualScreen;}
+        if(!closing&&!IsDisposed){
+            if(m.Msg==0x312&&hotkey&&m.WParam.ToInt32()==hotkeyId){ControlChange(false);BringBack();return;}
+            if(m.Msg==0x8001){BringBack();return;}
+            if(m.Msg==0x8002){RestoreNow();return;}
+            if(enabled&&!check){
+                bool wasPaused=SessionPaused;
+                if(m.Msg==WM_WTSSESSION_CHANGE){
+                    int change=m.WParam.ToInt32();
+                    if(change==WTS_SESSION_LOCK)locked=true;
+                    if(change==WTS_SESSION_UNLOCK)locked=false;
+                }else if(m.Msg==WM_POWERBROADCAST){
+                    int change=m.WParam.ToInt32();
+                    if(change==PBT_APMSUSPEND)suspended=true;
+                    if(change==PBT_APMRESUMEAUTOMATIC||change==7)suspended=false;
+                }
+                if(wasPaused!=SessionPaused||m.Msg==WM_DISPLAYCHANGE||m.Msg==WM_DPICHANGED)ResetDesktop();
+                if(!SessionPaused&&m.Msg==0xff)Win.Mouse(m.LParam,ref wheel,ref edges);
+            }
+        }
         base.WndProc(ref m);
     }
     async void BeginTest(){

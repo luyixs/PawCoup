@@ -8,38 +8,68 @@ using System.Linq;
 using System.Threading.Tasks;
 
 sealed partial class PawCoupApp {
-    static readonly string optionsPath=Path.Combine(data,"config.ini");
-    readonly Dictionary<string,string> options=new Dictionary<string,string>();
+    readonly AppConfig options=new AppConfig(optionsPath);
+    string configWarning;
     uint hotkeyModifiers=0x4003,hotkeyVk=0x79;
     int hotkeyId=4120;
     bool listing;
 
-    static void AtomicWrite(string path,string text){
-        string temp=path+".new";
-        File.WriteAllText(temp,text);
-        if(File.Exists(path))File.Replace(temp,path,path+".bak");else File.Move(temp,path);
-    }
-    string Option(string key,string fallback){
-        string value;return options.TryGetValue(key,out value)?value:fallback;
-    }
-    void ReadOptions(){
-        if(!File.Exists(optionsPath))return;
+    string Option(string key,string fallback){return options.Get(key,fallback);}
+    void ReadSettings(){
+        bool migrate=!File.Exists(optionsPath)&&File.Exists(prefs);
         try{
-            foreach(string line in File.ReadAllLines(optionsPath)){
-                int i=line.IndexOf('=');
-                if(i>0)options[line.Substring(0,i)]=line.Substring(i+1);
-            }
+            options.Load(prefs);
+            string name=Option("profile","daily");
+            var scene=Scene.Parse(Option("scale","100")+","+Option("volume","0")+","+Option("point","1"));
             uint mods,vk;
-            if(ParseHotkey(Option("hotkey","3,121"),out mods,out vk)){
-                hotkeyModifiers=mods;hotkeyVk=vk;
+            if(!profileNames.Contains(name)||!ParseHotkey(Option("hotkey","3,121"),out mods,out vk)
+                ||!formats.Contains(Option("colorFormat","HEX")))throw new FormatException("场景、热键或取色格式无效");
+            int minutes;
+            if(!int.TryParse(Option("breakMinutes","0"),out minutes)||!intervals.Contains(minutes))
+                throw new FormatException("休息提醒间隔无效");
+            foreach(string key in profileNames)
+                if(options.ContainsKey("profile."+key))profiles[key]=Scene.Parse(options["profile."+key]);
+            autoProfileRules=ParseRules(Option("rules",""));
+            foreach(string sample in Option("recent","").Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries).Take(8)){
+                DateTime stamp;
+                if(sample.Length<8||sample[6]!=','||!sample.Take(6).All(Uri.IsHexDigit)||
+                   !DateTime.TryParseExact(sample.Substring(7),"yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture,DateTimeStyles.None,out stamp))
+                    throw new FormatException("取色记录无效");
+                recent.Add(sample);
             }
-        }catch{}
+            string pet=Option("coat",coat);
+            if(allCoats.Contains(pet))coat=pet;
+            hotkeyModifiers=mods;hotkeyVk=vk;
+            scale=scene.Scale;volume=scene.Volume;point=scene.Point;baseProfile=name;
+            autoProfileEnabled=Option("auto","0")=="1";
+            breakMinutes=minutes;LoadTools();
+        }catch(Exception ex){
+            options.Reset();recent.Clear();autoProfileRules.Clear();
+            foreach(var kv in DefaultProfiles())profiles[kv.Key]=kv.Value;
+            options.ProtectOriginal=options.ProtectOriginal||ex is IOException||ex is UnauthorizedAccessException;
+            configWarning="配置读取失败，已使用默认值。原文件保留。"+ex.Message;
+        }
+        baseline=CurrentScene();
+        if(migrate&&configWarning==null)WriteSettings(); // Leave settings.txt intact as a migration backup.
     }
     void SaveOptions(){
         if(check||!saveOnClose)return;
-        options["schemaVersion"]="1";
         options["hotkey"]=(hotkeyModifiers&15)+","+hotkeyVk;
-        AtomicWrite(optionsPath,string.Join("\r\n",options.Select(pair=>pair.Key+"="+pair.Value))+"\r\n");
+        options["coat"]=coat;options["profile"]=baseProfile;
+        options["scale"]=baseline.Scale.ToString(CultureInfo.InvariantCulture);
+        options["volume"]=baseline.Volume.ToString(CultureInfo.InvariantCulture);
+        options["point"]=baseline.Point?"1":"0";
+        options["recent"]=string.Join("|",recent);
+        options.Commit();
+        configWarning=null;
+    }
+    void WriteSettings(){
+        if(check||!saveOnClose||configWarning!=null)return;
+        try{SaveOptions();}
+        catch(Exception e){
+            string message="配置未保存。"+e.Message;
+            if(ready&&!closing)Post("note "+message);else configWarning=message;
+        }
     }
     static bool ValidProcess(string name){
         return name.Length>0&&name.Length<=255&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0
@@ -100,7 +130,7 @@ sealed partial class PawCoupApp {
                 case "saveGestures":
                     if(p.Length!=4||p.Skip(1).Any(x=>x!="none"&&!knownActions.Contains(x)))return true;
                     var lines=ExistingLines(GestPath()).Where(line=>!rules.ContainsKey(line.Split('=')[0].Trim().ToLowerInvariant()));
-                    AtomicWrite(GestPath(),string.Join("\r\n",lines.Concat(new[]{"double="+p[1],"xb1="+p[2],"xb2="+p[3]}))+"\r\n");
+                    AppConfig.AtomicWrite(GestPath(),string.Join("\r\n",lines.Concat(new[]{"double="+p[1],"xb1="+p[2],"xb2="+p[3]}))+"\r\n");
                     rules["double"]=p[1];rules["xb1"]=p[2];rules["xb2"]=p[3];break;
                 case "saveDeny":
                     if(p.Length!=2)return true;
@@ -108,7 +138,7 @@ sealed partial class PawCoupApp {
                         .Select(s=>ProcessLabel(Uri.UnescapeDataString(s))).Distinct().ToArray();
                     if(!names.All(ValidProcess))throw new ArgumentException("请填写进程名，例如 notepad.exe。");
                     var notes=ExistingLines(DenyPath()).Where(line=>line.Trim().Length>0&&!ValidProcess(ProcessLabel(line)));
-                    AtomicWrite(DenyPath(),string.Join("\r\n",notes.Concat(names))+"\r\n");
+                    AppConfig.AtomicWrite(DenyPath(),string.Join("\r\n",notes.Concat(names))+"\r\n");
                     deny=names;denyStamp=-501;Post("deny "+EncodeList(deny));break;
                 case "applyProfile":
                     if(p.Length==2&&profiles.ContainsKey(p[1]))ApplyProfile(p[1]);
@@ -164,9 +194,12 @@ sealed partial class PawCoupApp {
             return new Scene(s,v,fields[2]=="1");
         }
     }
-    readonly Dictionary<string,Scene> profiles=new Dictionary<string,Scene>{
+    readonly Dictionary<string,Scene> profiles=DefaultProfiles();
+    static Dictionary<string,Scene> DefaultProfiles(){
+        return new Dictionary<string,Scene>{
         {"work",new Scene(80,0,true)},{"daily",new Scene(100,0,true)},{"play",new Scene(115,55,false)}
-    };
+        };
+    }
     Scene baseline;
     string lastProcess,autoAppliedProfile;
     bool autoProfileEnabled;
@@ -183,15 +216,6 @@ sealed partial class PawCoupApp {
             map[proc]=pair[1];
         }
         return map;
-    }
-    void LoadProfiles(){
-        baseline=CurrentScene();
-        foreach(string name in profileNames)
-            if(options.ContainsKey("profile."+name))try{profiles[name]=Scene.Parse(options["profile."+name]);}catch(FormatException){}
-        try{
-            autoProfileRules=ParseRules(Option("rules",""));
-            autoProfileEnabled=Option("auto","0")=="1";
-        }catch(FormatException){}
     }
     void SendProfiles(){
         Post("profiles "+(autoAppliedProfile??baseProfile)+" "+string.Join("|",profileNames.Select(n=>profiles[n].ToString()))
@@ -332,10 +356,6 @@ sealed partial class PawCoupApp {
     int breakMinutes;
     long breakElapsedMs,sleepSinceMs,breakCooldown,lastRemaining=-1;
     bool skipBreak;
-    void LoadBreak(){
-        if(!int.TryParse(Option("breakMinutes","0"),out breakMinutes)||!intervals.Contains(breakMinutes))
-            breakMinutes=0;
-    }
     void ResetBreak(bool skip){
         // Skip silences just the upcoming boundary. Restart begins a full new interval now.
         if(!skip)breakElapsedMs=0;

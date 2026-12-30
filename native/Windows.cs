@@ -8,6 +8,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 static class Win {
@@ -137,7 +138,9 @@ static class Win {
     public static bool Install(bool exact) {
         foreach(uint role in Roles){
             IntPtr h=Marker(exact);
-            if(h==IntPtr.Zero||!SetSystemCursor(h,role))return false;
+            if(h==IntPtr.Zero)return false;
+            // SetSystemCursor takes ownership of the new handle. Guard.Run restores even a partial install.
+            if(!SetSystemCursor(h,role))return false;
         }
         return true;
     }
@@ -162,27 +165,49 @@ sealed class Guard : IDisposable {
         ready=new EventWaitHandle(false,EventResetMode.ManualReset,key+"ok");
         beat=new EventWaitHandle(false,EventResetMode.AutoReset,key+"live");
     }
+    Task starting;
+    bool announced;
     public void Start(bool exact){
+        if(test)StartChild(exact);
+        else starting=Task.Run(()=>StartChild(exact));
+    }
+    void StartChild(bool exact){
         child=Process.Start(new ProcessStartInfo(Application.ExecutablePath,
            "--guard "+Process.GetCurrentProcess().Id+" "+key+" "+(test?"test":exact?"dot":"natural")){UseShellExecute=false,CreateNoWindow=true});
         var t=Stopwatch.StartNew();
         while(!ready.WaitOne(25)){
             if(child.HasExited||t.ElapsedMilliseconds>4000)throw new Exception("光标保护进程未就绪，已取消启用。");
         }
-        Pulse();
-    }
-    public void Pulse(){
-        if(child==null||child.HasExited)throw new Exception("光标保护已结束，请重新启用。");
         beat.Set();
     }
-    public void Dispose(){
-        stop.Set();
-        if(child!=null){
-            if((!child.WaitForExit(2300)||child.ExitCode!=0)&&!test&&!Win.Restore())
-                MessageBox.Show("请到 Windows 鼠标属性 → 指针，重新应用当前方案。");
-            child.Dispose();child=null;
+    // Never wait for process creation or teardown on the motion timer.
+    public bool Pulse(){
+        if(starting!=null){
+            if(!starting.IsCompleted)return false;
+            starting.GetAwaiter().GetResult();
+            starting=null;
         }
-        stop.Dispose();ready.Dispose();beat.Dispose();
+        if(child==null||child.HasExited)throw new Exception("光标保护已结束，请重新启用。");
+        beat.Set();
+        if(announced)return false;
+        announced=true;return true;
+    }
+    public void Cancel(){stop.Set();}
+    public void Dispose(){
+        Cancel();
+        try{
+            if(starting!=null)try{starting.GetAwaiter().GetResult();}catch{/* cancelled during start */}
+            if(child!=null){
+                bool ended=child.WaitForExit(2300);
+                if(!ended||child.ExitCode!=0){
+                    if(!test&&!Win.Restore())throw new Win32Exception(Marshal.GetLastWin32Error(),"无法重新应用系统光标。");
+                    if(!ended)throw new TimeoutException("保护进程未按时退出，请退出程序后恢复光标。");
+                }
+            }
+        }finally{
+            if(child!=null)child.Dispose();
+            stop.Dispose();ready.Dispose();beat.Dispose();
+        }
     }
     public static int Run(string[] args){
         bool modified=false,ok=false,restored=true;
@@ -195,6 +220,7 @@ sealed class Guard : IDisposable {
                 if(end.WaitOne(0)||parent.HasExited)return 1;
                 modified=args[3]!="test";
                 if(modified&&!Win.Install(args[3]=="dot"))return 2;
+                if(end.WaitOne(0)||parent.HasExited)return 1;
                 started.Set();
                 var elapsed=Stopwatch.StartNew();
                 while(!parent.HasExited && elapsed.ElapsedMilliseconds<3500){
