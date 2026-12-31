@@ -251,6 +251,16 @@
   }
   function render(data) {
     const [seq, now, x, y, w, h, zoom, role, down, edge, wheel, volumePress] = data.slice(1, 13).map(Number);
+    if (bubble && performance.now() >= bubble.until) bubble = null;
+    if (role === 3) {
+      const size = Math.min(limit, Math.ceil(((bubble?.width || 32) + 6) * zoom));
+      const l = Math.round(Math.max(0, Math.min(w - size, x - size / 2)));
+      const top = Math.round(Math.max(0, Math.min(h - size, y > 54 * zoom ? y - 52 * zoom : y + 18 * zoom)));
+      clearSurface(size);
+      if (bubble) drawBadge(size / 2, 2 * zoom, zoom);
+      publish(seq, l, top, size, 'badge');
+      return;
+    }
     const command = data[13],
       k = 1.16 * characterScale() * config.scale * 0.01 * zoom * (role === 1 ? 0.72 : 1);
     if (!controller || last.w !== w || last.h !== h || now - last.t > 500) {
@@ -288,14 +298,8 @@
     // Keep ears, wings and any colour sample visible without moving the Windows hotspot.
     const frame = PawPaint.prepare(f.pose);
     const box = frame.box;
-    if (bubble && performance.now() >= bubble.until) bubble = null;
-    if (bubble) {
-      bubble.y = Math.min(-136, box.ymin - 6) - 32;
-      box.xmin = Math.min(-bubble.width / 2 - 2, box.xmin);
-      box.xmax = Math.max(bubble.width / 2 + 2, box.xmax);
-      box.ymin = bubble.y - 2;
-    }
-    const size = Math.min(limit, Math.ceil((250 * k) / 8) * 8);
+    const badgeRoom = bubble ? Math.max((bubble.width + 6) * zoom, (-box.ymin * k + 43 * zoom) / 0.69) : 0;
+    const size = Math.min(limit, Math.ceil(Math.max(250 * k, badgeRoom) / 8) * 8);
     // Prevent large DPI settings and the fixed-size host buffer from truncating a pose.
     f.scale = Math.min(
       f.scale,
@@ -306,13 +310,9 @@
     frame.alignStrike(f);
     Object.assign(f, PawPaint.fit(box, f, w, h, 2));
     c.setPlacement(f);
-    if (surface.width !== size) {
-      surface.width = surface.height = size;
-    }
     const l = Math.round(f.x - size * 0.5),
       top = Math.round(f.y - size * 0.69);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, size, size);
+    clearSurface(size);
     ctx.translate(-l, -top);
     for (const p of pulses) {
       p.t += dt;
@@ -345,29 +345,45 @@
     frame.draw(ctx, { x: f.x, y: f.y, scale: f.scale });
     for (const p of pulses) PawPaint.sparks(ctx, p.x, p.y, p.t * 2, p.k);
     if (bubble) {
-      ctx.save();
-      ctx.setTransform(f.scale, 0, 0, f.scale, f.x - l, f.y - top);
-      ctx.translate(-bubble.width / 2, bubble.y);
-      ctx.beginPath();
-      ctx.roundRect(0, 0, bubble.width, 32, 15);
-      ctx.fillStyle = 'rgba(252,252,249,.96)';
-      ctx.fill();
-      ctx.lineWidth = 1.25;
-      ctx.strokeStyle = 'rgba(9,9,8,.46)';
-      ctx.stroke();
-      if (bubble.fill) {
-        ctx.beginPath();
-        ctx.arc(16, 16, 8, 0, TAU);
-        ctx.fillStyle = bubble.fill;
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#191815';
-      ctx.font = badgeFont;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(bubble.text, bubble.fill ? 31 : 13, 16.5);
-      ctx.restore();
+      const half = (bubble.width / 2 + 2) * zoom;
+      const cx = Math.max(half, Math.min(w - half, f.x));
+      const above = f.y + box.ymin * f.scale - 40 * zoom;
+      const cy = above < 2 ? Math.min(h - 34 * zoom, f.y + box.ymax * f.scale + 4 * zoom) : above;
+      drawBadge(Math.max(half, Math.min(size - half, cx - l)),
+        Math.max(2, Math.min(size - 34 * zoom, cy - top)), zoom);
     }
+    publish(seq, l, top, size, f.state);
+  }
+  function clearSurface(size) {
+    if (surface.width !== size) surface.width = surface.height = size;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+  }
+  function drawBadge(x, y, zoom) {
+    ctx.save();
+    ctx.setTransform(zoom, 0, 0, zoom, x, y);
+    ctx.translate(-bubble.width / 2, 0);
+    ctx.beginPath();
+    ctx.roundRect(0, 0, bubble.width, 32, 15);
+    ctx.fillStyle = 'rgba(252,252,249,.96)';
+    ctx.fill();
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(9,9,8,.46)';
+    ctx.stroke();
+    if (bubble.fill) {
+      ctx.beginPath();
+      ctx.arc(16, 16, 8, 0, TAU);
+      ctx.fillStyle = bubble.fill;
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#191815';
+    ctx.font = badgeFont;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bubble.text, bubble.fill ? 31 : 13, 16.5);
+    ctx.restore();
+  }
+  function publish(seq, l, top, size, state) {
     // Canvas stores unassociated RGBA. UpdateLayeredWindow needs premultiplied BGRA.
     const bytes = ctx.getImageData(0, 0, size, size).data;
     for (let i = 0, n = 0; n < bytes.length; n += 4, i++) {
@@ -381,7 +397,7 @@
             (Math.round((bytes[n + 1] * a) / 255) << 8) |
             Math.round((bytes[n + 2] * a) / 255);
     }
-    send(['frame', seq, l, top, size, f.state].join(' '));
+    send(['frame', seq, l, top, size, state].join(' '));
     lastCursor = performance.now();
     if (active) paintPreview(lastCursor);
   }
@@ -403,6 +419,10 @@
         const [, id, raw] = data.split(' ');
         try { PawCustomize.restore(id, decodeURIComponent(raw)); invalidateIcon(id); }
         catch { send('invalidLook ' + id); }
+      } else if (data === 'pause') {
+        const pending = bubble;
+        reset();
+        bubble = pending;
       } else if (data === 'hide') reset();
       else if (data === 'tray') shown = false;
       else if (data === 'show') shown = true;
@@ -444,6 +464,16 @@
         const values = data.split(' ');
         toolIds.forEach((id, i) => { $(id).checked = values[i + 1] === '1'; });
         $('colorFormat').value = values[4];
+        $('badgeMs').value = values[5];
+      } else if (data.startsWith('diagnosis ')) {
+        $('inputStatus').textContent = data.slice(10);
+      } else if (data.startsWith('previewBadge ')) {
+        const [, duration, ...words] = data.split(' ');
+        const sample = $('sampleBadge');
+        sample.textContent = words.join(' ');
+        sample.hidden = false;
+        clearTimeout(sampleTimer);
+        sampleTimer = setTimeout(() => { sample.hidden = true; }, Number(duration));
       } else if (data.startsWith('stats ')) showStats(data.slice(6));
     } catch (e) {
       send('error ' + e.message);
@@ -461,8 +491,18 @@
   $('resetBreak').onclick = () => send('resetBreak');
   $('skipBreak').onclick = () => send('skipBreak');
   const toolIds = ['capsBadge', 'imeBadge', 'volumeBadge'];
-  $('saveTools').onclick = () => send(['saveTools', ...toolIds.map((id) => Number($(id).checked)),
-    $('colorFormat').value].join(' '));
+  let sampleTimer;
+  for (const field of [...toolIds, 'colorFormat', 'badgeMs']) {
+    $(field).onchange = () => send([
+      'saveTools', ...toolIds.map((id) => Number($(id).checked)), $('colorFormat').value, $('badgeMs').value,
+    ].join(' '));
+  }
+  function refreshInput() {
+    $('inputStatus').textContent = '正在读取…';
+    send('diagnosis');
+  }
+  $('refreshInput').onclick = refreshInput;
+  $('previewBadge').onclick = () => send('previewBadge');
   function showColors(samples) {
     $('colors').replaceChildren();
     for (const [i, sample] of samples.entries()) {
@@ -580,6 +620,7 @@
   };
   function page(id) {
     stopCapture();
+    if (id === 'toolbox') refreshInput();
     $('settingNote').textContent = '';
     for (const b of $('settings').querySelectorAll('[data-page]'))
       b.setAttribute('aria-pressed', String(id === b.dataset.page));

@@ -86,6 +86,8 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 .choices label{display:flex;align-items:center;gap:5px}
 .choices button{max-width:100%;overflow:hidden}
 #settings .pair{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+#inputStatus{display:block;font-size:13px;line-height:1.7;margin-top:4px;user-select:text}
+#sampleBadge{background:#fff;border:1px solid #999991;border-radius:18px;padding:6px 13px;font-weight:650;box-shadow:0 3px 9px #0001}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
 #info{width:min(92vw,555px);max-height:90vh}
 #affinity{margin:14px 0;background:#fff2ce;padding:16px;border-radius:16px}
@@ -190,7 +192,14 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
    <label class="pair">输入法中英文状态<input class="toggle" id="imeBadge" type="checkbox"></label>
    <label class="pair">音量键反馈<input class="toggle" id="volumeBadge" type="checkbox"></label>
    <label class="pair">中键长按取色<select id="colorFormat"><option>HEX</option><option>RGB</option><option>HSL</option></select></label>
-   <button class="save" id="saveTools">保存设置</button>
+   <label class="pair">气泡持续时间<select id="badgeMs">
+<option value="800">0.8 秒</option><option value="1200" selected>1.2 秒</option>
+<option value="1800">1.8 秒</option><option value="2400">2.4 秒</option></select></label>
+<p>更改后自动保存。启用系统光标后，状态变化时在指针旁提醒。</p>
+<strong>当前状态诊断</strong>
+<span id="inputStatus" role="status">正在读取…</span>
+<div class="tools"><button id="refreshInput">刷新</button><button id="previewBadge">试弹一个气泡</button>
+<span id="sampleBadge" role="status" hidden></span></div>
    <p>最近取色 · 点击色块按已保存的格式复制</p>
    <div id="colors" class="choices"></div>
  </div>

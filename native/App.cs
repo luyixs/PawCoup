@@ -523,15 +523,21 @@ sealed partial class PawCoupApp : Form {
         }else sleepSinceMs=0;
         if(now-statStamp>60000){statStamp=now;WriteStats();}
         if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
+        int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;
+        PollStatus(now,volumeKey);
         Win.CursorInfo ci=new Win.CursorInfo();ci.size=Marshal.SizeOf(ci);
+        bool found=Win.GetCursorInfo(ref ci);
         int role;
-        if(!Win.GetCursorInfo(ref ci)||ci.flags!=1||!cursors.TryGetValue(ci.handle,out role)){
-            if(!paused){layer.Hide();Post("hide");paused=true;hiddenAt=now;}
-            wheel=edges=oldButtons=0;ack=now;
+        if(!found||ci.flags!=1||!cursors.TryGetValue(ci.handle,out role)){
+            if(!paused){layer.Hide();Post("pause");paused=true;hiddenAt=now;}
+            wheel=edges=oldButtons=0;oldVolume=volumeKey;ack=now;midAt=0;
             if(now-hiddenAt>900){Lookup();hiddenAt=now;}
-            ticks.Interval=25;return;
-        }
-        paused=false;
+            ticks.Interval=25;
+            // Typing can hide the pointer or select the I-beam. Leave
+            // those roles alone and request just the temporary badge.
+            if(!found||(ci.flags&2)!=0||now>=statusUntil){layer.Hide();return;}
+            role=3;
+        }else paused=false;
         Point p=ci.position;
         var nearest=Win.MonitorFromPoint(p,2);
         if(screen!=nearest){
@@ -539,10 +545,12 @@ sealed partial class PawCoupApp : Form {
             dpi=nearest!=IntPtr.Zero&&Win.GetDpiForMonitor(nearest,0,out dx,out dy)==0&&dx>0?Math.Min(2.0,dx/96.0):1;
             bounds=SystemInformation.VirtualScreen;
         }
+        if(role==3){
+            Draw(now,p.X-bounds.Left,p.Y-bounds.Top,role,0,0,0,0,"");
+            return;
+        }
         int buttons=(Win.GetAsyncKeyState(1)<0?1:0)|(Win.GetAsyncKeyState(2)<0?2:0)|(Win.GetAsyncKeyState(4)<0?4:0);
         edges|=buttons&~oldButtons;oldButtons=buttons;
-        int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;
-        PollStatus(now,volumeKey);
         string cmd=action,gesture=null;
         // interaction stats (local only). Gestures come from the user-editable rule table.
         if((edges&(1|2|4))!=0)Bump("clicks");
@@ -583,6 +591,7 @@ sealed partial class PawCoupApp : Form {
         if(n<1||n>cap)throw new InvalidDataException("帧尺寸异常。");
         Point at=check?new Point(-20000,-20000):new Point(l+bounds.Left,t+bounds.Top);
         layer.Present(shared.Buffer,n,at);
+        if(p[5]=="badge")return; // No guard install, pose accounting or recording for badge-only frames.
         if(guard==null){
             guard=new Guard(check);guard.Start(point);
             Lookup();ack=time.ElapsedMilliseconds;

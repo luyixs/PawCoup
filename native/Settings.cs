@@ -170,10 +170,21 @@ sealed partial class PawCoupApp {
                     options["idleStyle"]=p[1];
                     try{SaveOptions();}finally{Sync();}
                     break;
+                case "diagnosis":DiagnoseInput(false);return true;
+                case "previewBadge":DiagnoseInput(true);return true;
                 case "saveTools":
-                    if(p.Length!=5||!formats.Contains(p[4]))return true;
-                    options["caps"]=p[1];options["ime"]=p[2];options["volumeBadge"]=p[3];options["colorFormat"]=p[4];
-                    SaveOptions();LoadTools();ResetStatus();break;
+                    int duration;
+                    if(p.Length!=6||p.Skip(1).Take(3).Any(v=>v!="0"&&v!="1")||!formats.Contains(p[4])||
+                        !int.TryParse(p[5],out duration)||!badgeDurations.Contains(duration)){
+                        SendTools();throw new ArgumentException("气泡设置无效。");
+                    }
+                    options["caps"]=p[1];options["ime"]=p[2];options["volumeBadge"]=p[3];
+                    options["colorFormat"]=p[4];options["badgeMs"]=duration.ToString(CultureInfo.InvariantCulture);
+                    try{SaveOptions();}catch{SendTools();throw;}
+                    bool reset=capsBadge!=(p[1]=="1")||imeBadge!=(p[2]=="1");
+                    LoadTools();
+                    if(reset)ResetStatus();
+                    break;
                 case "copyColor":
                     int index;
                     if(p.Length==2&&int.TryParse(p[1],out index)&&index>=0&&index<recent.Count)
@@ -321,48 +332,92 @@ sealed partial class PawCoupApp {
     static readonly string[] formats={"HEX","RGB","HSL"};
     readonly List<string> recent=new List<string>();
     string colorFormat="HEX";
+    static readonly int[] badgeDurations={800,1200,1800,2400};
     bool capsBadge,imeBadge,volumeBadge,querying;
-    bool? capsState,imeState;
-    int statusGeneration;
-    long nextStatus;
-    IntPtr statusWindow;
+    bool? capsState;
+    int statusGeneration,badgeMs=1200,diagnosis;
+    long nextStatus,switchUntil,statusUntil;
+    Win.InputStatus inputStatus;
+    bool? pendingIme;
+    IntPtr pendingFocus;
     void LoadTools(){
         capsBadge=Option("caps","0")=="1";imeBadge=Option("ime","0")=="1";
         volumeBadge=Option("volumeBadge","0")=="1";
         string chosen=Option("colorFormat","HEX");
         colorFormat=formats.Contains(chosen)?chosen:"HEX";
+        int ms;
+        badgeMs=int.TryParse(Option("badgeMs","1200"),out ms)&&badgeDurations.Contains(ms)?ms:1200;
     }
     void SendTools(){
-        Post("tools "+(capsBadge?1:0)+" "+(imeBadge?1:0)+" "+(volumeBadge?1:0)+" "+colorFormat);
+        Post("tools "+(capsBadge?1:0)+" "+(imeBadge?1:0)+" "+(volumeBadge?1:0)+" "+colorFormat+" "+badgeMs);
     }
     void ResetStatus(){
-        statusGeneration++;statusWindow=IntPtr.Zero;imeState=capsState=null;nextStatus=0;
+        statusGeneration++;inputStatus=new Win.InputStatus();
+        capsState=pendingIme=null;nextStatus=switchUntil=statusUntil=0;
     }
+    void StatusBubble(string text){
+        statusUntil=time.ElapsedMilliseconds+badgeMs;
+        Post("badge "+badgeMs+" "+text);
+    }
+    static bool CapsOn(){return (Win.GetKeyState(0x14)&1)!=0;}
     void PollStatus(long now,int key){
-        if(volumeBadge&&key!=0&&oldVolume!=key)Post("badge 1200 "+(key==1?"音量 ＋":key==2?"音量 －":"切换静音"));
+        if(volumeBadge&&key!=0&&oldVolume!=key)StatusBubble(key==1?"音量 ＋":key==2?"音量 －":"切换静音");
+        if(imeBadge&&Win.SwitchingLayout())switchUntil=now+360;
         if(now<nextStatus||(!capsBadge&&!imeBadge))return;
-        nextStatus=now+160;
-        IntPtr window=Win.GetForegroundWindow();
-        if(window!=statusWindow){
-            statusWindow=window;statusGeneration++;imeState=capsState=null;
-        }
-        if(window==IntPtr.Zero)return;
+        nextStatus=now+90;
         if(capsBadge){
-            bool caps=(Win.GetKeyState(0x14)&1)!=0;
-            if(capsState.HasValue&&capsState.Value!=caps)Post("badge 1200 CAPS "+(caps?"ON":"OFF"));
+            bool caps=CapsOn();
+            if(capsState.HasValue&&capsState.Value!=caps)StatusBubble(caps?"CAPS ON":"CAPS OFF");
             capsState=caps;
         }
-        if(imeBadge&&!querying)ReadIme(window,statusGeneration);
+        if(imeBadge&&!querying)ReadIme(statusGeneration);
     }
-    async void ReadIme(IntPtr window,int generation){
+    async void ReadIme(int generation){
         querying=true;
+        var previous=inputStatus;
         try{
-            bool? next=await Task.Run(()=>Win.NativeInput(window));
-            if(closing||!enabled||muted||generation!=statusGeneration||Win.GetForegroundWindow()!=window)return;
-            if(next.HasValue&&imeState.HasValue&&imeState!=next)Post("badge 1200 "+(next.Value?"中":"EN"));
-            imeState=next;
-        }catch{imeState=null;}
+            var next=await Task.Run(()=>Win.NativeInput(previous));
+            if(closing||!enabled||muted||SessionPaused||generation!=statusGeneration||
+                Win.GetForegroundWindow()!=next.Window)return;
+            if(previous.Window!=next.Window||!previous.Available){
+                // Never announce a baseline from a different application.
+                pendingIme=null;inputStatus=next;return;
+            }
+            if(!next.Available){pendingIme=null;return;}
+            bool layout=previous.Layout!=next.Layout;
+            bool changed=layout||previous.IsChinese!=next.IsChinese||next.SignalChanged;
+            bool switching=time.ElapsedMilliseconds<=switchUntil;
+            if(changed&&!layout&&!switching&&next.Focus!=previous.Focus&&
+                (pendingFocus!=next.Focus||pendingIme!=next.IsChinese)){
+                // Confirm an unprompted child-focus change once. Keep the
+                // old baseline if the control returns a transient default.
+                pendingFocus=next.Focus;pendingIme=next.IsChinese;
+                return;
+            }
+            pendingIme=null;
+            inputStatus=next;
+            if(changed)StatusBubble(next.IsChinese?"中":"EN");
+        }catch{pendingIme=null;}
         finally{querying=false;}
+    }
+    async void DiagnoseInput(bool demo){
+        int request=++diagnosis;
+        var previous=inputStatus;
+        try{
+            var info=await Task.Run(()=>Win.NativeInput(previous));
+            if(closing||request!=diagnosis)return;
+            if(Win.GetForegroundWindow()!=info.Window){
+                Post("diagnosis 前台窗口已切换，请刷新。");return;
+            }
+            string language=info.Available?(info.IsChinese?"中":"EN"):"未识别";
+            string caps=CapsOn()?"CAPS ON":"CAPS OFF";
+            Post("diagnosis "+info.LayoutHex+" · "+language+" · "+caps+" · "+info.Method);
+            if(demo){
+                string text=info.Available?language:caps;
+                Post("previewBadge "+badgeMs+" "+text);
+                if(enabled&&!muted&&!SessionPaused)StatusBubble(text);
+            }
+        }catch{if(!closing&&request==diagnosis)Post("diagnosis 无法读取输入法状态，请重试。");}
     }
     void SendColors(){Post("colors "+EncodeList(recent));}
     string FormatColor(string hex){

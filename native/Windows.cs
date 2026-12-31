@@ -36,19 +36,89 @@ static class Win {
     [DllImport("imm32.dll")] static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam,uint flags,uint timeout,out UIntPtr result);
-    public static bool? NativeInput(IntPtr window){
+    [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo {
+        public uint size,flags;
+        public IntPtr hwndActive,hwndFocus,hwndCapture,hwndMenuOwner,hwndMoveSize,hwndCaret;
+        public int left,top,right,bottom;
+    }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread,ref GuiThreadInfo info);
+    [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint MapVirtualKey(uint code,uint map);
+    // MAPVK_VSC_TO_VK_EX distinguishes the two Shift keys. Only sample
+    // switch modifiers, never typed characters or a global keyboard hook.
+    static readonly int leftShift=(int)MapVirtualKey(0x2a,3),rightShift=(int)MapVirtualKey(0x36,3);
+    internal static bool SwitchingLayout(){
+        return GetAsyncKeyState(leftShift)<0||GetAsyncKeyState(rightShift)<0||
+            ((GetAsyncKeyState(0x5b)<0||GetAsyncKeyState(0x5c)<0)&&GetAsyncKeyState(0x20)<0);
+    }
+    internal struct InputStatus {
+        public bool Available,IsChinese,SignalChanged;
+        public string LayoutHex,Method;
+        public IntPtr Window,Focus,Layout,Ime;
+        public bool? Open,Native,UseOpen;
+    }
+    static bool? QueryIme(IntPtr ime,int command){
         const uint WM_IME_CONTROL=0x0283,SMTO_ABORTIFHUNG=2;
-        const int IMC_GETCONVERSIONMODE=1,IMC_GETOPENSTATUS=5;
-        try{
-            IntPtr ime=ImmGetDefaultIMEWnd(window);
-            UIntPtr open,mode;
-            if(ime==IntPtr.Zero||SendMessageTimeout(ime,WM_IME_CONTROL,(IntPtr)IMC_GETOPENSTATUS,IntPtr.Zero,
-                SMTO_ABORTIFHUNG,20,out open)==IntPtr.Zero)return null;
-            if(open==UIntPtr.Zero)return false;
-            if(SendMessageTimeout(ime,WM_IME_CONTROL,(IntPtr)IMC_GETCONVERSIONMODE,IntPtr.Zero,
-                SMTO_ABORTIFHUNG,25,out mode)==IntPtr.Zero||mode.ToUInt64()>0xffff)return null;
-            return (mode.ToUInt64()&1)!=0;
-        }catch{return null;}
+        UIntPtr result;
+        if(SendMessageTimeout(ime,WM_IME_CONTROL,(IntPtr)command,IntPtr.Zero,
+                SMTO_ABORTIFHUNG,25,out result)==IntPtr.Zero)return null;
+        ulong value=result.ToUInt64();
+        if(value>0xffff)return null;
+        return command==1?(value&1)!=0:value!=0;
+    }
+    // Called only on a worker. A failed query is unknown, not EN. Some
+    // engines expose one live flag and a permanently fixed second flag.
+    internal static InputStatus NativeInput(InputStatus previous){
+        const int IMC_GETOPENSTATUS=5,IMC_GETCONVERSIONMODE=1;
+        var sample=new InputStatus{Window=GetForegroundWindow(),Method="不可用",LayoutHex="—"};
+        if(sample.Window==IntPtr.Zero)return sample;
+        uint pid;
+        uint thread=GetWindowThreadProcessId(sample.Window,out pid);
+        if(thread==0)return sample;
+        var info=new GuiThreadInfo();
+        info.size=(uint)Marshal.SizeOf(info);
+        if(GetGUIThreadInfo(thread,ref info))
+            sample.Focus=info.hwndFocus!=IntPtr.Zero?info.hwndFocus:info.hwndActive;
+        if(sample.Focus==IntPtr.Zero)sample.Focus=sample.Window;
+        uint focused=GetWindowThreadProcessId(sample.Focus,out pid);
+        sample.Layout=GetKeyboardLayout(focused!=0?focused:thread);
+        if(sample.Layout==IntPtr.Zero)return sample;
+        int langId=(int)(sample.Layout.ToInt64()&0xffff),primary=langId&0x3ff;
+        sample.LayoutHex="0x"+langId.ToString("X4");
+        if(primary!=4&&primary!=17&&primary!=18){
+            sample.Available=true;sample.Method="HKL";return sample;
+        }
+        IntPtr first=ImmGetDefaultIMEWnd(sample.Focus);
+        string source="焦点";
+        for(int i=0;i<2;i++){
+            if(i==1&&sample.Focus==sample.Window)break;
+            IntPtr ime=i==0?first:ImmGetDefaultIMEWnd(sample.Window);
+            if(ime==IntPtr.Zero||(i==1&&ime==first))continue;
+            bool? open=QueryIme(ime,IMC_GETOPENSTATUS);
+            bool? mode=QueryIme(ime,IMC_GETCONVERSIONMODE);
+            if(!open.HasValue&&!mode.HasValue)continue;
+            if(sample.Available&&(!open.HasValue||!mode.HasValue))continue;
+            sample.Available=true;sample.Ime=ime;sample.Open=open;sample.Native=mode;
+            source=i==0?"焦点":"顶层";
+            if(open.HasValue&&mode.HasValue)break;
+        }
+        if(!sample.Available)return sample;
+        if(previous.Available&&previous.Window==sample.Window&&previous.Layout==sample.Layout&&previous.Ime==sample.Ime){
+            sample.UseOpen=previous.UseOpen;
+            bool openChanged=previous.Open.HasValue&&sample.Open.HasValue&&previous.Open!=sample.Open;
+            bool modeChanged=previous.Native.HasValue&&sample.Native.HasValue&&previous.Native!=sample.Native;
+            bool sameSignals=previous.Open.HasValue==sample.Open.HasValue&&previous.Native.HasValue==sample.Native.HasValue;
+            if(sameSignals&&openChanged!=modeChanged){
+                sample.UseOpen=openChanged;
+                sample.SignalChanged=true;
+            }
+        }
+        // Both off and both on are unambiguous. For the mixed cases
+        // prefer conversion on TSF until a changing open-only flag is seen.
+        bool useOpen=!sample.Native.HasValue||(sample.Open.HasValue&&sample.UseOpen==true);
+        sample.IsChinese=useOpen?sample.Open.Value:sample.Native.Value;
+        sample.Method=source+(useOpen?" · OPEN":" · MODE");
+        return sample;
     }
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hwnd,int id,uint flags,uint vk);

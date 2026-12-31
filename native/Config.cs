@@ -39,7 +39,10 @@ sealed class AppConfig : Dictionary<string,string> {
         Clear();foreach(var pair in committed)Add(pair.Key,pair.Value);
     }
     public void Commit(){
-        if(ProtectOriginal)throw new IOException("原配置已保护，请检查 config.ini。");
+        if(ProtectOriginal){
+            Rollback();
+            throw new IOException("原配置已保护，请检查 config.ini。");
+        }
         this["schemaVersion"]="1";
         string content=string.Join("\r\n",this.Select(kv=>kv.Key+"="+kv.Value))+"\r\n";
         try{AtomicWrite(path,content);}
