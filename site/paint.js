@@ -375,6 +375,25 @@
       version = generation;
     return {
       box: includeEffects(r, p, { ...mesh }, opt),
+      // Project the actual striking tip(s) after grounding. Correct only
+      // the last few units of placement, then let the viewport clamp it.
+      alignStrike(f) {
+        if (!f.hitTarget || !p.aimReach) return;
+        let x = 0, y = 0, n = 0;
+        for (const arm of r.arms) {
+          if (!arm.raise) continue;
+          const point = r.view(arm.tip || arm.wrist);
+          x += point.x;
+          y += point.y;
+          n++;
+        }
+        if (!n) return;
+        const dx = f.hitTarget.x - f.x - f.scale * x / n;
+        const dy = f.hitTarget.y - f.y - f.scale * y / n;
+        const weight = p.aimReach ** 2 * min(1, 13 * f.scale / max(1, hypot(dx, dy)));
+        f.x += dx * weight;
+        f.y += dy * weight;
+      },
       draw(g, placement) {
         const settings = { ...opt, ...placement };
         if (version !== generation) return PawRig.draw(g, p, { ...settings, coat });
@@ -613,5 +632,27 @@
     });
     return cv;
   }
-  window.PawPaint = { draw, prepare, bounds, envelope, fit, sticker };
+  const glint = new Path2D('M0 -5 Q0.8 -1 3.5 0 Q0.8 1 0 5 Q-0.8 1 -3.5 0 Q-0.8 -1 0 -5Z');
+  function sparks(g, x, y, t, scale = 1) {
+    if (t >= 0.69) return;
+    g.save();
+    const u = t / 0.69, radius = (12 + 20 * (1 - (1 - u) ** 3)) * scale;
+    g.globalAlpha *= 1 - u * u;
+    g.lineWidth = 1.4;
+    g.strokeStyle = '#fffdf3';
+    g.fillStyle = '#ffb02c';
+    for (let i = 0; i < 4; i++) {
+      const angle = i * PI / 2 - 0.65 + u * 0.23;
+      const k = scale * (i % 2 ? 0.74 : 1) * (1 - u * 0.75);
+      g.save();
+      g.translate(x + cos(angle) * radius, y + sin(angle) * radius * 0.79);
+      g.rotate(angle + PI / 2);
+      g.scale(k, k);
+      g.stroke(glint);
+      g.fill(glint);
+      g.restore();
+    }
+    g.restore();
+  }
+  window.PawPaint = { draw, prepare, bounds, envelope, fit, sticker, sparks };
 })();

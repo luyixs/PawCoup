@@ -26,6 +26,34 @@
       chain[i] = P(base.x + d.x * width, base.y + dy, base.z + d.z * width);
     }
   }
+  // Aim in the animal's frame. The outside elbow clears the rib cage
+  // before the forearm turns in. Wings have a separate final phalanx.
+  function strike(p, a, dir, shoulder, elbow, wrist, tip) {
+    const weight = sat(p.aimReach);
+    if (!weight || !(dir < 0 ? p.liftL : p.liftR)) return;
+    const up = sat((dir < 0 ? p.liftL : p.liftR) * 1.18);
+    const hand = tip ? 5.6 : a.paw[0];
+    const reach = tip ? a.body[0] * 1.04 : a.step[0] * 0.72 + hand;
+    shoulder.z += 3.7 * weight;
+    shoulder.y += (1.5 * up - 2.3) * weight;
+    const side = max(hand * 1.03, dir * shoulder.x - reach * 0.39 + dir * 9 * p.aimX);
+    const goal = P(
+      dir * side,
+      max(hand, shoulder.y - reach * (0.68 - 0.44 * up) - 3 * p.aimY),
+      shoulder.z + reach * (0.77 + 0.21 * p.aimY - 0.15 * up),
+    );
+    const vector = sub(goal, shoulder);
+    const end = add(shoulder, times(vector, min(1, reach / max(1, len(vector)))));
+    const bend = lerp(shoulder, end, 0.52);
+    bend.x += dir * (3.6 + 2 * up);
+    bend.y += up * 2.3;
+    Object.assign(elbow, lerp(elbow, bend, weight));
+    Object.assign(wrist, lerp(wrist, end, weight));
+    if (tip) {
+      const feather = norm(P(dir * 0.12 + 0.35 * p.aimX, -0.46 + up * 0.62, 1));
+      Object.assign(tip, lerp(tip, add(end, times(feather, 7.8)), weight));
+    }
+  }
   function solve(p, id) {
     const a = PawRig.effective(id),
       [bx, by, bz] = a.body,
@@ -333,8 +361,8 @@
       if (bird) {
         const spread = sat(0.023 * k + 0.99 * lifted + p.flap + 0.56 * p.reach);
         const length = duck ? 1 : 0.83;
-        const a = spread * 1.68 - 0.71,
-          outer = a - 0.5 + 0.14 * sin(g - 0.64) * k;
+        const angle = spread * 1.68 - 0.71,
+          outer = angle - 0.5 + 0.14 * sin(g - 0.64) * k;
         shoulder.y = y + 6.4;
         shoulder.z = 3;
         shoulder.x = shift + dir * (bx * 0.72);
@@ -354,8 +382,8 @@
         const tip = add(
           wrist,
           P(
-            dir * length * (6.91 * cos(a) - 6.19 * (1 - spread)),
-            length * 7.92 * sin(a),
+            dir * length * (6.91 * cos(angle) - 6.19 * (1 - spread)),
+            length * 7.92 * sin(angle),
             length * (-6.2 + spread * 8.55 + lifted * 2.8),
           ),
         );
@@ -398,6 +426,7 @@
           });
           continue;
         }
+        strike(p, a, dir, shoulder, elbow, wrist, tip);
         arms.push({ dir, shoulder, elbow, wrist, tip, wing: spread, raise: lifted });
         continue;
       }
@@ -602,6 +631,7 @@
         elbow.z += 4 * p.bow;
       }
       elbow.z += -3.2 + 5.1 * bending + (panda ? 7.8 : 4) * p.prop;
+      strike(p, a, dir, shoulder, elbow, wrist);
       arms.push({ dir, shoulder, elbow, wrist, raise: lifted });
     }
     for (const dir of dirs) {

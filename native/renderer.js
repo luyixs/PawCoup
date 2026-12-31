@@ -241,7 +241,7 @@
     });
     c.setBounds(w, h);
     c.on('hit', (hit) => {
-      pulses.push({ ...hit, t: 0, k: scale * (hit.side === 'both' ? 1.4 : 1) });
+      pulses.push({ ...hit, t: 0, k: hit.scale * (hit.side === 'both' ? 1.4 : 1) });
       sound('hit');
     });
     c.on('voice', () => sound('voice'));
@@ -303,6 +303,7 @@
       (size * 0.69 - 3) / -box.ymin,
       (size * 0.31 - 3) / Math.max(1, box.ymax),
     );
+    frame.alignStrike(f);
     Object.assign(f, PawPaint.fit(box, f, w, h, 2));
     c.setPlacement(f);
     if (surface.width !== size) {
@@ -342,6 +343,7 @@
         ctx.fill();
       }
     frame.draw(ctx, { x: f.x, y: f.y, scale: f.scale });
+    for (const p of pulses) PawPaint.sparks(ctx, p.x, p.y, p.t * 2, p.k);
     if (bubble) {
       ctx.save();
       ctx.setTransform(f.scale, 0, 0, f.scale, f.x - l, f.y - top);

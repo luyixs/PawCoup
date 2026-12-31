@@ -1339,6 +1339,7 @@
         leg = 0,
         cooldown = 0,
         lastDelta = 99;
+      let hitTarget = null, hitYaw = 0;
       let schedule = null, idle = null, placed = null, touch = null, stroked = -Infinity;
       const styleOf = (s) => Object.hasOwn(rhythms, s) ? s : 'normal';
       idleStyle = styleOf(idleStyle);
@@ -1426,15 +1427,17 @@
       function emit(type, info) {
         for (const cb of events[type]) cb(info);
       }
-      function start(id, manual = false) {
+      function start(id, manual = false, target = null) {
         if (!clips[id]) return;
         const prev = state;
         if (prev === 'roll' && id !== 'roll' && fixed && roll.tucked) {
           // Let a curled animal land before reaching for a prop or a click.
           // Only the latest gesture is relevant. OS input is never delayed.
-          queued = { id, manual };
+          queued = { id, manual, target };
           return;
         }
+        hitTarget = target;
+        if (target) hitYaw = target.yaw;
         state = id;
         roll = id === 'roll' ? rollTrack() : null;
         queued = null;
@@ -1556,10 +1559,17 @@
           drag = false;
           still = 0;
         },
-        press(side, x, y, t) {
-          move(x, y, t);
+        press(side, nx, ny, t) {
+          if (!isFinite(nx + ny)) return;
+          move(nx, ny, t);
           interrupt();
-          start({ left: 'pawLeft', right: 'pawRight', both: 'pawBoth' }[side] || 'pawBoth', true);
+          const dx = nx - (placed?.x ?? x), dy = ny - (placed?.y ?? y);
+          const angle = hypot(dx, dy) < 8 * scale
+            ? yaw + (side === 'left' ? -0.27 : side === 'right' ? 0.27 : 0)
+            : atan2(dx, dy / 0.74);
+          // Keep the point with the queued attack even if a roll is still landing.
+          const target = deterministic ? null : { x: nx, y: ny, yaw: angle };
+          start({ left: 'pawLeft', right: 'pawRight', both: 'pawBoth' }[side] || 'pawBoth', true, target);
         },
         voice() {
           interrupt();
@@ -1602,9 +1612,9 @@
             roll.advance(queued ? max(dt, min(0.027, dt * 1.39)) : dt, now, !!queued);
             if (!continued && roll.continuing) emit('combo');
             if (queued && roll.canExit) {
-              const { id, manual } = queued;
+              const { id, manual, target } = queued;
               fixed = false;
-              start(id, manual);
+              start(id, manual, target);
             } else if (roll.done) fixed = false;
           } else if (fixed && (elapsed + dt >= duration || (state === 'wake' && active && elapsed > 0.24)))
             fixed = false;
@@ -1625,18 +1635,27 @@
             if (desired !== state) start(desired);
           }
           const headingFollow = active && !['signature', 'reaction', 'affection', 'spinFall'].includes(state);
-          const target = idle?.heading ?? (holding ? -0.27 : headingFollow
+          const target = hitTarget ? hitYaw : idle?.heading ?? (holding ? -0.27 : headingFollow
             ? atan2(axisX, axisY / 0.74)
             : still > 0.35 || state === 'signature' || state === 'reaction' || state === 'affection'
               ? -0.27
               : yaw);
           const turn = atan2(sin(target - yaw), cos(target - yaw));
           if (state === 'roll') yaw = rollYaw;
-          else yaw += turn * (1 - exp(-dt * (headingFollow ? 19 : 5.8)));
+          else yaw += turn * (1 - exp(-dt * (hitTarget ? 29 : headingFollow ? 19 : 5.8)));
           tailYaw = lerp(tailYaw, state === 'roll' ? 0 : turn, 1 - exp(-dt * 8.4));
           const reach = (active ? 13 : 8) * scale;
           const a = 1 - exp(-dt * (dist > 150 ? 26 : 18));
-          if (idle?.x !== undefined) {
+          if (hitTarget) {
+            const t = (elapsed + dt) / clips[state].duration;
+            const lock = 1 - range(t, 0.47, 0.83);
+            const lunge = 5.2 * pulse(t, 0.44, 0.135);
+            const lead = (PawRig.effective().body[2] * 0.62 + 15 - lunge) * scale;
+            const approach = 1 - exp(-dt * (22 + 9 * lock));
+            x += approach * (lerp(tx - sin(yaw) * reach, hitTarget.x - sin(yaw) * lead, lock) - x);
+            y += approach * (lerp(ty - cos(yaw) * reach * 0.28,
+              hitTarget.y + 8 * scale - cos(yaw) * lead * sin(PawRig.ELEVATION), lock) - y);
+          } else if (idle?.x !== undefined) {
             x = idle.x;
             y = idle.y;
           } else if (watching) {
@@ -1652,10 +1671,28 @@
           const clip = clips[state],
             pos = elapsed / clip.duration;
           if (lastHit && pos >= 0.43) {
-            emit('hit', { side: lastHit, x: tx, y: ty });
+            emit('hit', { side: lastHit, x: hitTarget?.x ?? tx, y: hitTarget?.y ?? ty, scale });
             lastHit = '';
           }
           let p = roll ? roll.pose() : clip.pose(clip.loop ? (pos + stepOffset) % 1 : min(pos, 1));
+          if (hitTarget) {
+            const dx = (hitTarget.x - x) / scale, dz = (hitTarget.y - y) / (scale * 0.74);
+            const side = dx * cos(yaw) - dz * sin(yaw);
+            const forward = dx * sin(yaw) + dz * cos(yaw);
+            const focus = windowAt(pos, 0, 0.16, 0.51, 0.87);
+            const reach = windowAt(pos, 0.09, 0.415, 0.47, 0.73);
+            p.aimX = max(-1, min(1, side / 17)) * focus;
+            p.aimY = max(-1, min(1, (forward - 12) / 22)) * focus;
+            p.aimReach = reach;
+            // Keep the active side identifiable through the follow-through.
+            if (state !== 'pawRight') p.liftL = max(p.liftL, 0.09 * reach);
+            if (state !== 'pawLeft') p.liftR = max(p.liftR, 0.09 * reach);
+            p.lookX = p.aimX;
+            p.lookY = -0.74 * focus + 0.23 * p.aimY;
+            p.twist += 0.23 * p.aimX;
+            p.nod -= 2.35 * reach;
+            p.lean -= 0.12 * reach;
+          }
           if (idle) schedule.animate(p, still, idle, (tx - x) / scale, (ty - y) / scale);
           if (watching) {
             const dx = (tx - touch.x) / touch.k, dy = (ty - touch.y) / touch.k;
@@ -1676,7 +1713,7 @@
           if (previous && elapsed < blendTime) p = blend(previous, p, smooth(elapsed / blendTime));
           else previous = null;
           visual = p;
-          return { pose: p, x, y, state, scale, away: hypot(tx - x, ty - y), hotspot: { x: tx, y: ty } };
+          return { pose: p, x, y, state, scale, hitTarget, away: hypot(tx - x, ty - y), hotspot: { x: tx, y: ty } };
         },
       };
     },

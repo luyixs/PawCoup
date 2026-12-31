@@ -419,9 +419,11 @@
     if (!near) drawBall(g);
     // Keep long ears and raised paws inside the bounded playground, even at its edges.
     const frame = PawPaint.prepare(c.pose);
+    frame.alignStrike(c);
     const anchor = PawPaint.fit(frame.box, c, W, H, 3);
     controller.setPlacement(anchor);
     frame.draw(g, anchor);
+    for (const hit of hits) PawPaint.sparks(g, hit.x, hit.y, (now - hit.at) / 460, anchor.scale);
     if (near) drawBall(g);
     updateBadges(c.state, now);
   }
