@@ -993,19 +993,25 @@
   }
 
   // Character selection uses one authoritative catalogue. The query overrides the stored choice on launch.
+  function drawPetIcon(cv, id) {
+    const pose = clips.sit.pose(0.42, id);
+    pose.root.yaw -= 0.17;
+    const a = rig.ANIMALS[id];
+    rig.draw(surface(cv, 84, 84), pose, { coat: id, x: 42, y: 73, scale: a.iconScale * a.scale });
+  }
   for (const id of ids) {
     const b = button($('animals'), null, () => setPet(id), rig.ANIMALS[id].label);
     b.dataset.coat = id;
     const cv = node('canvas', b);
     node('span', b, rig.ANIMALS[id].label);
-    rig.coat = id;
-    library.animal = id;
-    sample(surface(cv, 84, 84), 'sit', 0.42, 42, 73, rig.ANIMALS[id].iconScale, -0.17);
+    drawPetIcon(cv, id);
   }
-  $('customize').onclick = PawCustomize.mount($('atelier'), () => rig.animal, (id, raw) => {
+  const currentPet = () => route === 'expressions' ? album.animal : rig.animal;
+  $('customize').onclick = PawCustomize.mount($('atelier'), currentPet, (id, raw) => {
     store('look.' + id, raw);
     const icon = $('animals').querySelector('[data-coat="' + id + '"] canvas');
-    sample(surface(icon, 84, 84), 'sit', 0.42, 42, 73, rig.ANIMALS[id].iconScale, -0.17);
+    drawPetIcon(icon, id);
+    if (route === 'expressions') album.layout();
     shownFrame = '';
     sqStamp = -1;
     for (const m of moves) m.drawn = null;
@@ -1081,7 +1087,7 @@
     current($('tabs'), 'tab', route);
     const showingAlbum = route === 'expressions';
     $('view-expressions').hidden = !showingAlbum;
-    $('animals').hidden = $('options').hidden = showingAlbum;
+    $('animals').hidden = $('audio').hidden = $('square').hidden = showingAlbum;
     document.body.classList.toggle('album', showingAlbum);
     if (showingAlbum) album.select(rig.animal);
     $('view-play').hidden = route !== 'play';

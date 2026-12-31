@@ -275,11 +275,6 @@
         foot.y += p.tuck * (3.6 + dir * 1.65);
         foot.z += p.tuck * (6.81 + dir * 4.71);
       }
-      if (capy && p.coy) {
-        wrist = lerp(wrist, onHead(P(dir * 16.68, -13.52, 18.7)), p.coy);
-        wrist.z += 3.9 * sin(PI * p.coy);
-        shoulder.y += 2.6 * p.coy;
-      }
       if (dog && p.leap) {
         foot.x += dir * 4.35 * p.leap;
         foot.z -= 6.56 * p.leap;
@@ -545,6 +540,11 @@
         wrist.z += 4.55 * sin(PI * h);
         shoulder.z += 8 * h;
         shoulder.y += 1.68 * h;
+      }
+      if (capy && p.coy) {
+        wrist = lerp(wrist, onHead(P(dir * 16.68, -13.52, 18.7)), p.coy);
+        wrist.z += 3.9 * sin(PI * p.coy);
+        shoulder.y += 2.6 * p.coy;
       }
       const elbow = lerp(shoulder, wrist, 0.51);
       const bending = s * (1 - p.high);

@@ -188,7 +188,7 @@
         $('stage').click();
       }
     }
-    return { select, draw, keydown, layout };
+    return { select, draw, keydown, layout, get animal() { return spec.id; } };
   }
   window.PawAlbum = { create };
 })();
