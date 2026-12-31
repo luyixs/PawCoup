@@ -48,6 +48,35 @@
     p.blink = max(p.blink, impact);
   }
 
+  const signed = (v) => min(1, max(-1, v));
+  function dangle(p, pet, age) {
+    const swing = sin(age * 8);
+    p.gait = 0.5;
+    p.phase = age * 8;
+    p.squash = -0.52;
+    p.bow *= 0.37;
+    p.ear += 0.23 * swing;
+    p.root.roll += 0.067 * swing + 0.15 * signed(pet.vx / 1000);
+    p.twist += 0.12 * sin(age * 4);
+    p.flap = 0.2 + 0.18 * swing;
+    p.startle = max(0, 1 - age * 2.2);
+  }
+
+  function strike(p, pet, phase) {
+    const { dx, dy } = pet.hit;
+    const reach = exp(-(((phase - 0.415) / 0.153) ** 2));
+    p.aimX = signed((dx * cos(pet.yaw) - 17 * sin(pet.yaw)) / 18);
+    p.aimY = signed((dy + 24) / 30);
+    p.aimReach = reach;
+    const paw = pet.state === 'pawLeft' ? 'liftL' : 'liftR';
+    p[paw] = max(p[paw], 0.1 * reach);
+    p.twist += 0.2 * p.aimX;
+    p.nod += 2.1 * sin(phase * 6.28);
+    p.lookX = p.aimX;
+    p.lookY = -p.aimY;
+    p.slide += signed(dx / 29) * 3 * reach;
+  }
+
   function animate(pet, request) {
     const { coat, now, action, stamp, vx } = request;
     const dt = min(0.1, (now - pet.now) * 0.001);
@@ -60,6 +89,7 @@
     const commanded = !air && Object.hasOwn(clips, action);
     if (commanded || air) pet.restAt = now;
     const state = air ? 'air' : commanded ? action : resting((now - pet.restAt) * 0.001);
+    const paw = state === 'pawLeft' || state === 'pawRight';
     if (pet.state !== state || (commanded && pet.stamp !== stamp)) {
       pet.from = pet.visible;
       pet.landing = pet.state === 'air';
@@ -67,6 +97,18 @@
       pet.started = commanded ? stamp : now;
       pet.state = state;
       pet.stamp = stamp;
+      if (paw) {
+        const scale = request.scale * PawRig.ANIMALS[coat].scale;
+        const x = request.hitX ?? pet.x + (state === 'pawLeft' ? -20 : 20) * scale;
+        const y = request.hitY ?? pet.y - 21 * scale;
+        pet.hit = {
+          x, y, at: stamp + 162,
+          dx: (x - pet.x) / scale, dy: (y - pet.y) / scale,
+        };
+      } else if (state === 'roll') {
+        // Hold the takeoff heading even after the host brakes at an edge.
+        pet.rollYaw = (vx || pet.yaw) < 0 ? -1.36 : 1.36;
+      }
     }
     // Clip duration getters for walk/run use the cursor's current species.
     // Resolve those two periods locally without changing the shared picker.
@@ -75,9 +117,17 @@
     const duration = moving ? PawRig.ANIMALS[coat][state] : clip.duration;
     const age = max(0, now - pet.started) * 0.001;
     const phase = age / duration;
-    const p = clip.pose(clip.loop || commanded ? phase % 1 : phase, coat);
+    const p = clip.pose(clip.loop ? phase % 1 : phase, coat);
     const edge = state === 'idle' || state === 'sit' ? request.edge || 0 : 0;
     if (air) airborne(p, pet, age);
+    if (request.drag && state === 'stretch') dangle(p, pet, age);
+    if (state === 'affection') {
+      const purr = sin(Math.PI * min(1, phase)) ** 2;
+      p.smile = max(p.smile, 0.95 * purr);
+      p.blush = max(p.blush, purr);
+      p.ear += 0.15 * purr * sin(age * 19);
+      p.squeeze += 0.16 * purr * sin(age * 23);
+    }
     if (edge) {
       const glance = 0.5 + 0.5 * sin(3.1 * age);
       p.lookX = edge * (0.5 + 0.5 * glance);
@@ -86,12 +136,16 @@
       p.tilt += edge * 0.13 * glance;
       p.nod -= 2.2 * glance;
     }
-    const heading = moving || state === 'roll' || (air && Math.abs(vx) > 12)
-      ? (vx < 0 ? -1.33 : 1.33) : edge ? edge * 0.74 : -0.24;
+    let heading = edge ? edge * 0.74 : -0.24;
+    if (moving || (air && Math.abs(vx) > 12)) heading = vx < 0 ? -1.33 : 1.33;
+    if (state === 'roll') heading = pet.rollYaw;
+    if (paw) heading = atan2(pet.hit.dx, 18);
     const turn = heading - pet.yaw;
-    pet.yaw += atan2(sin(turn), cos(turn)) * (1 - exp(-dt * 12));
+    pet.yaw += atan2(sin(turn), cos(turn)) * (1 - exp(-dt * (paw || state === 'roll' ? 29 : 12)));
     p.root.yaw += pet.yaw;
-    const fade = min(1, (now - pet.changed) / (air || pet.landing || state.startsWith('paw') ? 75 : 185));
+    if (paw) strike(p, pet, phase);
+    const fast = air || pet.landing || paw || request.drag || state === 'roll';
+    const fade = min(1, (now - pet.changed) / (fast ? 75 : 185));
     if (fade === 1) pet.from = null;
     pet.visible = pet.from ? PawClips.mix(pet.from, p, fade * fade * (3 - 2 * fade)) : p;
     if (!air) settle(pet.visible, request.land);
@@ -105,9 +159,20 @@
     // replace the shared rasterizer's scratch data, even for another species.
     const frame = PawPaint.prepare(pose, { coat: pet.coat, shadow: false });
     const b = frame.box;
+    const k = request.scale * PawRig.ANIMALS[pet.coat].scale;
+    const hit = pet.hit;
+    const seconds = hit ? (pet.now - hit.at) * 0.001 : Infinity;
+    const flash = seconds >= 0 && seconds < 0.43 &&
+      Math.hypot(hit.x - pet.x, hit.y - pet.y) < 150 * k;
+    if (flash) {
+      const x = (hit.x - pet.x) / k, y = (hit.y - pet.y) / k;
+      b.xmin = min(b.xmin, x - 35);
+      b.xmax = max(b.xmax, x + 35);
+      b.ymin = min(b.ymin, y - 35);
+      b.ymax = max(b.ymax, y + 35);
+    }
     const width = b.xmax - b.xmin, height = b.ymax - b.ymin;
-    const scale = min(request.scale * PawRig.ANIMALS[pet.coat].scale,
-      (limit - 8) / max(width, height));
+    const scale = min(k, (limit - 8) / max(width, height));
     const size = min(limit, ceil((max(width, height) * scale + 8) / 32) * 32);
     // Crop the layer, never the physics anchor. In particular a jump must
     // retain its authored lift; virtual desktop coordinates may be negative.
@@ -115,6 +180,7 @@
     const top = round(pet.y + (b.ymin + b.ymax) * scale / 2 - size / 2);
     clearSurface(size);
     frame.draw(ctx, { x: pet.x - left, y: pet.y - top, scale });
+    if (flash) PawPaint.sparks(ctx, hit.x - left, hit.y - top, seconds * 1.6, scale);
     return { left, top, size, state: pet.state };
   }
 

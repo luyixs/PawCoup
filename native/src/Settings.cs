@@ -23,6 +23,22 @@ sealed partial class PawCoupApp {
     }
     uint hotkeyModifiers=0x4003,hotkeyVk=0x79;
     int hotkeyId=4120;
+    int petHotkeyId=4122;
+    bool petKeyRegistered;
+    bool PetsVisible {get{return Option("petVisible","1")!="0";}}
+    bool PerchEnabled {get{return Option("perchEnabled","1")!="0";}}
+    int PetPercent {
+        get{
+            int n;
+            return int.TryParse(Option("petScale","100"),out n)&&n>=60&&n<=180?n:100;
+        }
+    }
+    string PetKey {
+        get{
+            uint mods,vk;
+            return ParseHotkey(Option("petHotkey","3,80"),out mods,out vk)?(mods&15)+","+vk:"3,80";
+        }
+    }
     bool listing;
 
     string Option(string key,string fallback){return options.Get(key,fallback);}
@@ -111,10 +127,73 @@ sealed partial class PawCoupApp {
         return vk==19||(vk>=48&&vk<=57)||(vk>=65&&vk<=90)||(vk>=112&&vk<=123);
     }
     void NotifyHotkey(){Post("hotkey "+(hotkeyModifiers&15)+","+hotkeyVk);}
+    void ApplyPetSettings(){
+        if(world==null)return;
+        world.PetScale=PetPercent/100.0;
+        world.Perch=PerchEnabled;
+    }
+    void SendPetSettings(){
+        Post("petSettings "+PetKey+" "+(PerchEnabled?1:0)+" "+PetPercent+" "+(PetsVisible?1:0));
+        if(enabled&&WithPets&&!petKeyRegistered)
+            Post("settingNote 桌宠隐显热键已被占用，请另选组合键。");
+    }
+    void RegisterPetHotkey(){
+        if(petKeyRegistered||!enabled||!WithPets||check)return;
+        uint mods,vk;
+        if(ParseHotkey(PetKey,out mods,out vk)&&(mods!=hotkeyModifiers||vk!=hotkeyVk))
+            petKeyRegistered=Win.RegisterHotKey(Handle,petHotkeyId,mods,vk);
+        if(!petKeyRegistered)Post("note 桌宠隐显热键不可用。请在桌宠设置中更换组合键。");
+    }
+    void UnregisterPetHotkey(){
+        if(petKeyRegistered)Win.UnregisterHotKey(Handle,petHotkeyId);
+        petKeyRegistered=false;
+    }
+    bool IsPetHotkey(int id){return petKeyRegistered&&id==petHotkeyId;}
+    void SavePetHotkey(string value){
+        uint mods,vk;
+        if(!ParseHotkey(value,out mods,out vk))throw new ArgumentException("请选择有效的桌宠隐显组合键。");
+        if(mods==hotkeyModifiers&&vk==hotkeyVk)throw new ArgumentException("请与系统光标恢复热键区分。");
+        string key=(mods&15)+","+vk;
+        if(petKeyRegistered&&PetKey==key)return;
+        int next=petHotkeyId==4122?4123:4122;
+        if(!Win.RegisterHotKey(Handle,next,mods,vk))
+            throw new ArgumentException("桌宠隐显热键已被占用，原设置未变。");
+        try{
+            options["petHotkey"]=key;
+            SaveOptions();
+        }catch{
+            Win.UnregisterHotKey(Handle,next);throw;
+        }
+        UnregisterPetHotkey();
+        if(enabled&&WithPets){petHotkeyId=next;petKeyRegistered=true;}
+        else Win.UnregisterHotKey(Handle,next);
+    }
+    void SavePetSetting(string key,string value){
+        try{
+            if(key=="petHotkey")SavePetHotkey(value);
+            else{
+                if(key=="petScale"){
+                    int n;
+                    if(!int.TryParse(value,out n)||n<60||n>180)throw new ArgumentException("桌宠大小应为 60% 至 180%。");
+                    value=n.ToString(CultureInfo.InvariantCulture);
+                }else if(value!="1"&&value!="0")throw new ArgumentException("桌宠开关值无效。");
+                options[key]=value;SaveOptions();
+                ApplyPetSettings();
+                if(key=="petVisible")UpdateVisibility();
+            }
+            Post("settingNote 已保存。");
+        }catch(Exception error){
+            Post("settingNote 未保存 · "+error.Message);
+            Post("note 桌宠设置未保存 · "+error.Message);
+        }finally{SendPetSettings();}
+    }
+    void TogglePets(){SavePetSetting("petVisible",PetsVisible?"0":"1");}
+    void TogglePerch(){SavePetSetting("perchEnabled",PerchEnabled?"0":"1");}
     void SaveHotkey(string value){
         uint mods,vk;
         if(!ParseHotkey(value,out mods,out vk))throw new ArgumentException("请选择组合键。");
         if(hotkey&&hotkeyModifiers==mods&&hotkeyVk==vk)return;
+        if(PetKey==(mods&15)+","+vk)throw new ArgumentException("请与桌宠隐显热键区分。");
         // Reserve the replacement first. A collision or failed save never removes the current escape route.
         int next=hotkeyId==4120?4121:4120;
         if(!Win.RegisterHotKey(Handle,next,mods,vk))
@@ -139,8 +218,13 @@ sealed partial class PawCoupApp {
             switch(p[0]){
                 case "getSettings":
                     LoadDeny();LoadGestures();NotifyHotkey();SendProfiles();SendTools();SendColors();SendBreak();
+                    SendPetSettings();
                     Post("gestures "+rules["double"]+" "+rules["xb1"]+" "+rules["xb2"]);
                     Post("deny "+EncodeList(deny));return true;
+                case "petHotkey":case "perchEnabled":case "petScale":case "petVisible":
+                    if(p.Length==2)SavePetSetting(p[0],p[1]);
+                    return true;
+                case "recallPets":RecallPets();return true;
                 case "listProcesses":ListProcesses();return true;
                 case "saveGestures":
                     if(p.Length!=4||p.Skip(1).Any(x=>x!="none"&&!knownActions.Contains(x)))return true;

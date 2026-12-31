@@ -66,17 +66,70 @@ sealed partial class PawCoupApp : Form {
         ControlChange(true);
     }
     void StartPets(){
-        if(world==null)world=new PetWorld(coat);
+        if(world!=null)return;
+        world=new PetWorld(coat);
+        world.Context=PetMenu;
+        world.Interacted=p=>Bump("petHits_"+p.Coat);
+        ApplyPetSettings();RegisterPetHotkey();UpdateVisibility();
+    }
+    void UpdateVisibility(){
+        if(world!=null&&(!PetsVisible||SessionPaused||muted)){
+            world.Pause();
+            if(drawingPet!=null){drawingPet=null;waiting=false;}
+        }
+        if(!WithCursor)ticks.Interval=PetsVisible?MotionTick:150;
+    }
+    void RecallPets(){
+        if(world==null)return;
+        if(!PetsVisible)TogglePets();
+        world.Recall(Screen.FromPoint(Cursor.Position).WorkingArea);
+    }
+    ContextMenuStrip petMenu;
+    void PetMenu(PetEntity p){
+        var owner=world;
+        if(owner==null||!PetsVisible)return;
+        if(petMenu!=null)petMenu.Close();
+        var menu=new ContextMenuStrip();
+        petMenu=menu;
+        menu.Closed+=delegate{
+            if(petMenu==menu)petMenu=null;
+            if(!closing)BeginInvoke(new Action(menu.Dispose));
+        };
+        var species=new ToolStripMenuItem("切换伙伴 · "+labels[p.Coat][1]);
+        foreach(string id in allCoats){
+            var item=new ToolStripMenuItem(labels[id][1],null,delegate{
+                if(owner==world)SwitchCoat(id);
+            });
+            item.Checked=id==p.Coat;species.DropDownItems.Add(item);
+        }
+        menu.Items.Add(species);
+        string[] list={"signature","reaction","affection","roll","sleep"};
+        for(int i=0;i<list.Length;i++){
+            string key=list[i];
+            menu.Items.Add(i<3?labels[p.Coat][i+2]:i==3?"团身前滚翻":"睡一会儿",null,
+                delegate{if(owner==world)owner.Command(p,key);});
+        }
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("跳到任务栏",null,delegate{if(owner==world)owner.Command(p,"floor");});
+        menu.Items.Add("随机跳上窗口",null,delegate{if(owner==world)owner.Command(p,"window");}).Enabled=PerchEnabled;
+        menu.Items.Add(new ToolStripMenuItem("允许爬窗口",null,delegate{TogglePerch();}){Checked=PerchEnabled});
+        menu.Items.Add("外观工坊",null,delegate{BringBack();Post("petAtelier "+p.Coat);});
+        menu.Items.Add("切回光标模式",null,delegate{ChangeMode("cursor");});
+        menu.Items.Add("隐藏桌宠",null,delegate{TogglePets();});
+        menu.Show(Cursor.Position);
     }
     void StopPets(){
         if(world==null)return;
+        UnregisterPetHotkey();
+        if(petMenu!=null)petMenu.Close();
         if(drawingPet!=null){waiting=false;drawingPet=null;}
         world.Dispose();world=null;Post("resetPets");
     }
     // One writer owns the whole buffer until its matching reply is consumed.
     // The cursor gets first refusal each tick. Drain due companions between ticks.
+    bool cursorDue;
     void PumpPets(){
-        if(world==null||waiting||!enabled||SessionPaused||muted||closing||!releasing.IsCompleted)return;
+        if(world==null||!PetsVisible||waiting||!enabled||SessionPaused||muted||closing||!releasing.IsCompleted)return;
         drawingPet=world.Next();
         if(drawingPet==null)return;
         waiting=true;expected=++seq;
@@ -86,12 +139,12 @@ sealed partial class PawCoupApp : Form {
         if(!waiting||drawingPet==null||fields.Length!=7||int.Parse(fields[1])!=expected||
            int.Parse(fields[2])!=drawingPet.Id)return;
         var pet=drawingPet;drawingPet=null;waiting=false;ack=time.ElapsedMilliseconds;
-        if(world==null||SessionPaused||muted)return;
+        if(world==null||!PetsVisible||SessionPaused||muted)return;
         int size=int.Parse(fields[5]);
         if(size<1||size>cap)throw new InvalidDataException("桌宠帧尺寸异常。");
         pet.State=fields[6];
         pet.Layer.Present(shared.Buffer,size,new Point(int.Parse(fields[3]),int.Parse(fields[4])));
-        PumpPets();
+        if(cursorDue&&WithCursor)Tick();else PumpPets();
     }
     bool ready,enabled,waiting,paused,closing,hotkey,point=true,subscribed;
     bool saveOnClose=true;
@@ -240,7 +293,7 @@ sealed partial class PawCoupApp : Form {
         if(muted==on)return;
         muted=on;ResetStatus();
         // Hiding only the drawing layer would leave the application's almost invisible cursor in place.
-        if(on){if(world!=null)world.Pause();rewards.Clear();ReleaseGuard();Post("hide");Bump("backoff");}
+        if(on){if(world!=null)world.Pause();if(petMenu!=null)petMenu.Close();rewards.Clear();ReleaseGuard();Post("hide");Bump("backoff");}
         else Bump("backoff_end");
     }
     void CheckQuiet(){
@@ -388,6 +441,7 @@ sealed partial class PawCoupApp : Form {
             coat,scale,point?"true":"false",volume,enabled?"true":"false",(!check&&Startup)?"true":"false",
             IdleStyle,check?"true":"false",PointStyle,mode));
         foreach(ToolStripMenuItem item in modeMenu.DropDownItems)item.Checked=(string)item.Tag==mode;
+        if(!check)SendPetSettings();
         if(toggle!=null)toggle.Text=WithPets?(enabled?"停止陪伴":"启动陪伴"):(enabled?"恢复系统光标":"启用系统光标");
     }
     void MessageFromPage(string text){
@@ -496,9 +550,9 @@ sealed partial class PawCoupApp : Form {
             if(!sessionReg)throw new Exception("无法接收锁屏通知，已取消启用。");
             TrackDay();Bump("sessions");stats["seen_"+coat]=1;
         }
-        if(WithPets)StartPets();
         muted=false;denyStamp=-501;
         enabled=true;waiting=false;paused=false;action="";ticks.Interval=MotionTick;
+        if(WithPets)StartPets();
     }
     void Lookup(){
         cursors.Clear();int[] types={0,1,2,2};
@@ -583,12 +637,16 @@ sealed partial class PawCoupApp : Form {
         if((waiting||WithCursor)&&now-ack>2300)throw new TimeoutException("渲染超时，已停止光标。");
         if(recording&&now-recordStart>3600&&recordFrames.Count==0){recording=false;Post("note 未捕获到画面，录制已取消。");}
         if(guard!=null&&guard.Pulse())Lookup();
-        if(waiting||check)return;
+        if(waiting||check){
+            if(WithCursor&&drawingPet!=null)cursorDue=true;
+            return;
+        }
+        cursorDue=false;
         long delta=now-lastNow;
         lastNow=now;
         bool wasMuted=muted;
         if(now-denyStamp>500){denyStamp=now;CheckQuiet();}
-        if(!muted&&!wasMuted){
+        if(!muted&&!wasMuted&&(WithCursor||PetsVisible)){
             activeMs+=delta;
             TickBreak(now,delta);
             TrackTime(delta);TickGrowth(now);
@@ -596,7 +654,7 @@ sealed partial class PawCoupApp : Form {
         if(now-statStamp>60000){statStamp=now;WriteStats();}
         if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
         if(world!=null){
-            world.Step(now);
+            if(PetsVisible)world.Step(now);
             if(!WithCursor){ack=now;PumpPets();return;}
         }
         int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;
@@ -691,6 +749,7 @@ sealed partial class PawCoupApp : Form {
     const int WTS_SESSION_LOCK=7,WTS_SESSION_UNLOCK=8,PBT_APMSUSPEND=4,PBT_APMRESUMEAUTOMATIC=18;
     void ResetDesktop(){
         if(world!=null)world.Pause();
+        if(petMenu!=null)petMenu.Close();
         rewards.Clear();ReleaseGuard();ResetStatus();Post("hide");
         screen=IntPtr.Zero;bounds=SystemInformation.VirtualScreen;dpi=1;
         wheel=edges=oldButtons=oldVolume=0;
@@ -700,6 +759,7 @@ sealed partial class PawCoupApp : Form {
     }
     protected override void WndProc(ref Message m){
         if(!closing&&!IsDisposed){
+            if(m.Msg==0x312&&IsPetHotkey(m.WParam.ToInt32())){TogglePets();return;}
             if(m.Msg==0x312&&hotkey&&m.WParam.ToInt32()==hotkeyId){ControlChange(false);BringBack();return;}
             if(m.Msg==0x8001){BringBack();return;}
             if(m.Msg==0x8002){RestoreNow();return;}

@@ -30,7 +30,7 @@
     bubble = null,
     noteTimer;
   const modes = [...document.querySelectorAll('[data-action]')];
-  const modeButtons = [...document.querySelectorAll('#modeSwitch [data-mode]')];
+  const modeButtons = [...document.querySelectorAll('[data-mode]')];
   for (const button of modeButtons) button.onclick = () => send('mode ' + button.dataset.mode);
   const select = (id) => {
     PawRig.coat = id;
@@ -76,14 +76,34 @@
     }
     unsavedLooks.clear();
   }
-  $('customize').onclick = PawCustomize.mount($('atelier'), () => config.coat, (id, raw, discrete) => {
+  let atelierCoat;
+  const openFitting = PawCustomize.mount($('atelier'), () => atelierCoat, (id, raw, discrete) => {
     invalidateIcon(id);
     unsavedLooks.set(id, raw);
     clearTimeout(lookTimer);
     if (discrete) flushLooks();
     else lookTimer = setTimeout(flushLooks, 160);
   });
+  function openAtelier(id) {
+    if (!ids.includes(id)) return;
+    if ($('atelier').open) {
+      if (atelierCoat === id) return;
+      flushLooks();
+    }
+    stopCapture();
+    atelierCoat = id;
+    openFitting();
+  }
+  $('customize').onclick = () => openAtelier(config.coat);
   $('atelier').onclose = flushLooks;
+  function renderStatus() {
+    const hidden = !$('petVisible').checked;
+    $('status').textContent = !active ? '预览中 · 系统光标未更改'
+      : config.mode === 'pet' ? (hidden ? '桌宠已隐藏' : '桌宠陪伴中')
+      : config.mode === 'hybrid' ? (hidden ? '光标已启用 · 桌宠已隐藏' : '光标与桌宠已启用')
+      : '系统光标已启用';
+    $('status').classList.toggle('on', active && !(config.mode === 'pet' && hidden));
+  }
   function configUI(msg) {
     const switched = config.coat !== msg.coat;
     if (config.mode !== msg.mode) reset();
@@ -130,12 +150,12 @@
     }
     $('cursorHint').hidden = petOnly;
     $('petHint').hidden = !petOnly;
+    $('scaleLabel').textContent = petOnly ? '预览大小' : '光标大小';
+    $('recallPets').disabled = !active || msg.mode === 'cursor';
     $('point').disabled = petOnly;
     $('pointStyle').disabled = petOnly || !msg.point;
     document.querySelector('[data-open="record"]').disabled = petOnly;
-    $('status').textContent = !active ? '预览中 · 系统光标未更改'
-      : petOnly ? '桌宠陪伴中' : hybrid ? '光标与桌宠已启用' : '系统光标已启用';
-    $('status').classList.toggle('on', active);
+    renderStatus();
     $('power').textContent = petOnly ? (active ? '停用桌宠' : '启用桌宠')
       : hybrid ? (active ? '停用桌宠并恢复光标' : '启用光标与桌宠')
       : active ? '恢复系统光标' : '启用系统光标';
@@ -182,6 +202,12 @@
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => send('open ' + b.dataset.open);
   $('statsBtn').onclick = () => send('stats');
   $('gestBtn').onclick = () => openSettings('mapping');
+  $('petSettingsBtn').onclick = () => openSettings('desktopPets');
+  for (const field of ['perchEnabled', 'petVisible'])
+    $(field).onchange = () => send(field + ' ' + Number($(field).checked));
+  $('petScale').oninput = () => { $('petPercent').textContent = $('petScale').value + '%'; };
+  $('petScale').onchange = () => send('petScale ' + $('petScale').value);
+  $('recallPets').onclick = () => send('recallPets');
   for (const field of ['point', 'startup'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
@@ -437,7 +463,16 @@
         const frame = PawPetWorld.renderPet(request, ctx, clearSurface, limit);
         publish(request.seq, frame.left, frame.top, frame.size, frame.state, request.id);
       } else if (data === 'resetPets') PawPetWorld.reset();
-      else if (data.startsWith('unlocks ')) {
+      else if (data.startsWith('petAtelier ')) openAtelier(data.split(' ')[1]);
+      else if (data.startsWith('petSettings ')) {
+        const [, key, perch, percent, visible] = data.split(' ');
+        displayPetHotkey(key);
+        $('perchEnabled').checked = perch === '1';
+        $('petVisible').checked = visible === '1';
+        renderStatus();
+        $('petScale').value = percent;
+        $('petScale').oninput();
+      } else if (data.startsWith('unlocks ')) {
         const unlocks = JSON.parse(data.slice(8));
         $('freeCreate').checked = unlocks.freeCreate;
         PawCustomize.setAccess(unlocks);
@@ -712,6 +747,12 @@
     $('keyChoice').value = value;
     if (saved) $('hotkeyLabel').textContent = keyText(value);
   }
+  function displayPetHotkey(value) {
+    const choices = new Set(['3,80', '3,79', '6,80', '3,119', value]);
+    $('petKeyChoice').replaceChildren(...[...choices].map((v) => new Option(keyText(v), v)));
+    $('petKeyChoice').value = value;
+  }
+  let captureTarget = null;
   function capture(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -720,19 +761,30 @@
     const vk = e.keyCode;
     if (e.metaKey || !mods || !(vk === 19 || (vk >= 48 && vk <= 57) ||
         (vk >= 65 && vk <= 90) || (vk >= 112 && vk <= 123))) return;
-    displayHotkey(mods + ',' + vk, false);
+    const key = mods + ',' + vk;
+    if (captureTarget === 'capturePetKey') displayPetHotkey(key);
+    else displayHotkey(key, false);
     stopCapture();
   }
   function stopCapture() {
     window.removeEventListener('keydown', capture, true);
-    $('captureKey').textContent = '录制';
+    if (captureTarget) $(captureTarget).textContent = '录制';
+    captureTarget = null;
   }
-  $('captureKey').onclick = () => {
-    $('captureKey').textContent = '请按组合键…';
-    window.addEventListener('keydown', capture, true);
-  };
-  $('captureKey').onblur = $('settings').onclose = stopCapture;
+  for (const id of ['captureKey', 'capturePetKey']) {
+    $(id).onclick = () => {
+      stopCapture();
+      captureTarget = id;
+      $(id).textContent = '请按组合键…';
+      window.addEventListener('keydown', capture, true);
+    };
+    $(id).onblur = stopCapture;
+  }
+  $('settings').onclose = stopCapture;
   $('saveHotkey').onclick = () => send('saveHotkey ' + $('keyChoice').value);
+  $('savePetHotkey').onclick = () => {
+    if ($('petKeyChoice').value) send('petHotkey ' + $('petKeyChoice').value);
+  };
   $('freeCreate').onchange = () => send('freeCreate ' + Number($('freeCreate').checked));
   function wall(title, items, wide = false) {
     const heading = document.createElement('h3'), grid = document.createElement('div');

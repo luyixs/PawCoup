@@ -95,6 +95,11 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 .choices label{display:flex;align-items:center;gap:5px}
 .choices button{max-width:100%;overflow:hidden}
 #settings .pair{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+#petModes{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:16px}
+#petModes button{flex:1}
+#desktopPets .pair{min-height:28px;gap:10px}
+#desktopPets .pair input[type=range]{min-width:60px}
+#petKeyChoice{flex:1}
 #inputStatus{display:block;font-size:13px;line-height:1.7;margin-top:4px;user-select:text}
 #sampleBadge{background:#fff;border:1px solid #999991;border-radius:18px;padding:6px 13px;font-weight:650;box-shadow:0 3px 9px #0001}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
@@ -139,9 +144,12 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
     <p class="hint" id="guide"></p>
   </section>
   <section aria-label="伙伴设置">
-    <div class="heading"><h2>选择伙伴</h2><button id="customize" class="plain" aria-haspopup="dialog">外观工坊</button></div>
+    <div class="heading"><h2>选择伙伴</h2><div>
+      <button id="petSettingsBtn" class="plain" aria-haspopup="dialog">桌宠设置</button>
+      <button id="customize" class="plain" aria-haspopup="dialog">外观工坊</button>
+    </div></div>
     <div id="coats" role="group" aria-label="选择动物"></div>
-    <div class="setting"><label for="scale">大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
+    <div class="setting"><label for="scale" id="scaleLabel">光标大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
     <div class="setting"><label for="volume">音效</label><input type="range" min="0" max="100" step="5" value="0" id="volume"><output id="vol" for="volume">关闭</output></div>
     <div class="setting"><label for="point">显示精确点击点</label><input type="checkbox" class="toggle" id="point" checked></div>
     <div class="setting"><label for="startup">登录 Windows 时自动启用</label><input type="checkbox" class="toggle" id="startup"></div>
@@ -168,9 +176,27 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 <dialog id="settings" aria-labelledby="settingsTitle">
  <div class="heading"><h2 id="settingsTitle">设置中心</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
  <nav aria-label="设置分类">
+   <button data-page="desktopPets">桌宠设置</button>
    <button data-page="mapping">手势</button><button data-page="exclusions">退避名单</button><button data-page="shortcut">热键</button>
    <button data-page="scenes">场景配置</button><button data-page="toolbox">气泡与取色</button><button data-page="rest">休息提醒</button>
  </nav>
+ <div id="desktopPets" data-section hidden>
+   <div id="petModes" role="group" aria-label="切换并启用运行模式">
+     <button data-mode="cursor" disabled>光标跟随</button>
+     <button data-mode="pet" disabled>独立桌宠</button>
+     <button data-mode="hybrid" disabled>混合双开</button>
+   </div>
+   <label class="pair">显示桌宠<input class="toggle" id="petVisible" type="checkbox" checked></label>
+   <label class="pair">允许爬到窗口顶边<input class="toggle" id="perchEnabled" type="checkbox" checked></label>
+   <div class="pair"><label for="petScale">桌宠大小</label><input id="petScale" type="range" min="60" max="180" step="1" value="100">
+     <output id="petPercent" for="petScale">100%</output></div>
+   <div class="tools"><button id="recallPets">召回到当前屏幕任务栏</button></div>
+   <p>在独立桌宠或混合模式下，按住伙伴拖动，松手抛出。双击看招牌动作，右键打开伙伴菜单。</p>
+   <label for="petKeyChoice">桌宠隐显热键</label>
+   <div class="tools"><select id="petKeyChoice"></select><button id="capturePetKey">录制</button>
+     <button class="save" id="savePetHotkey">保存热键</button></div>
+   <p>隐显只影响桌宠，混合模式中的光标仍可继续使用。录制时按 Esc 取消。</p>
+ </div>
  <div id="mapping" data-section>
    <label class="pair">精确点击点样式<select id="pointStyle"><option value="dot">小圆点</option><option value="paw">小爪印</option></select></label>
 <p>开启「显示精确点击点」即可切换。爪印的掌心白点是点击位置。</p>
