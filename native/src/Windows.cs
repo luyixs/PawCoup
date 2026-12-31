@@ -135,9 +135,9 @@ static class Win {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
-    delegate bool EnumProc(IntPtr window,IntPtr state);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr state);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    internal delegate bool EnumProc(IntPtr window,IntPtr state);
+    [DllImport("user32.dll")] internal static extern bool EnumWindows(EnumProc callback,IntPtr state);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr window);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder path,ref int size);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr hwnd,uint flags);
