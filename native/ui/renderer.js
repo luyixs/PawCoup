@@ -15,7 +15,7 @@
   let pixels = null,
     limit = 0,
     active = false,
-    config = { coat: ids[0], scale: 100, point: true, volume: 0 };
+    config = { coat: ids[0], scale: 100, point: true, volume: 0, mode: 'cursor' };
   let controller = null,
     last = null,
     dragOrigin = null,
@@ -30,6 +30,8 @@
     bubble = null,
     noteTimer;
   const modes = [...document.querySelectorAll('[data-action]')];
+  const modeButtons = [...document.querySelectorAll('#modeSwitch [data-mode]')];
+  for (const button of modeButtons) button.onclick = () => send('mode ' + button.dataset.mode);
   const select = (id) => {
     PawRig.coat = id;
     PawClips.animal = id;
@@ -84,6 +86,7 @@
   $('atelier').onclose = flushLooks;
   function configUI(msg) {
     const switched = config.coat !== msg.coat;
+    if (config.mode !== msg.mode) reset();
     if (switched && $('atelier').open) $('atelier').close();
     if (switched && $('info').open) $('info').close();
     if (switched || !start) {
@@ -117,13 +120,25 @@
     $('volume').value = msg.volume;
     $('point').checked = msg.point;
     $('pointStyle').value = msg.pointStyle;
-    $('pointStyle').disabled = !msg.point;
     $('idleStyle').value = msg.idleStyle;
     controller?.setIdleStyle(msg.idleStyle);
     $('startup').checked = msg.startup;
-    $('status').textContent = active ? '系统光标已启用' : '预览中 · 系统光标未更改';
+    const petOnly = msg.mode === 'pet', hybrid = msg.mode === 'hybrid';
+    for (const button of modeButtons) {
+      button.disabled = false;
+      button.setAttribute('aria-pressed', String(button.dataset.mode === msg.mode));
+    }
+    $('cursorHint').hidden = petOnly;
+    $('petHint').hidden = !petOnly;
+    $('point').disabled = petOnly;
+    $('pointStyle').disabled = petOnly || !msg.point;
+    document.querySelector('[data-open="record"]').disabled = petOnly;
+    $('status').textContent = !active ? '预览中 · 系统光标未更改'
+      : petOnly ? '桌宠陪伴中' : hybrid ? '光标与桌宠已启用' : '系统光标已启用';
     $('status').classList.toggle('on', active);
-    $('power').textContent = active ? '恢复系统光标' : '启用系统光标';
+    $('power').textContent = petOnly ? (active ? '停用桌宠' : '启用桌宠')
+      : hybrid ? (active ? '停用桌宠并恢复光标' : '启用光标与桌宠')
+      : active ? '恢复系统光标' : '启用系统光标';
     $('power').classList.toggle('on', active);
     $('power').disabled = false;
     if (!active) reset();
@@ -385,12 +400,13 @@
     ctx.fillText(bubble.text, bubble.fill ? 31 : 13, 16.5);
     ctx.restore();
   }
-  function publish(seq, l, top, size, state) {
+  function publish(seq, l, top, size, state, petId = null) {
     // Canvas stores unassociated RGBA. UpdateLayeredWindow needs premultiplied BGRA.
     const bytes = ctx.getImageData(0, 0, size, size).data;
     for (let i = 0, n = 0; n < bytes.length; n += 4, i++) {
       const a = bytes[n + 3];
-      pixels[i] = !a
+      // Windows passes fully transparent pixels to other processes before hit testing.
+      pixels[i] = !a || (petId !== null && a <= 32)
         ? 0
         : a === 255
           ? 0xff000000 | (bytes[n] << 16) | (bytes[n + 1] << 8) | bytes[n + 2]
@@ -398,6 +414,10 @@
             (Math.round((bytes[n] * a) / 255) << 16) |
             (Math.round((bytes[n + 1] * a) / 255) << 8) |
             Math.round((bytes[n + 2] * a) / 255);
+    }
+    if (petId !== null) {
+      send(['framePet', seq, petId, l, top, size, state].join(' '));
+      return;
     }
     send(['frame', seq, l, top, size, state].join(' '));
     lastCursor = performance.now();
@@ -412,6 +432,11 @@
     try {
       if (typeof data === 'object') configUI(data);
       else if (data.startsWith('draw ')) render(data.split(' '));
+      else if (data.startsWith('drawPet ')) {
+        const request = JSON.parse(data.slice(8));
+        const frame = PawPetWorld.renderPet(request, ctx, clearSurface, limit);
+        publish(request.seq, frame.left, frame.top, frame.size, frame.state, request.id);
+      } else if (data === 'resetPets') PawPetWorld.reset();
       else if (data.startsWith('unlocks ')) {
         const unlocks = JSON.parse(data.slice(8));
         $('freeCreate').checked = unlocks.freeCreate;

@@ -10,6 +10,9 @@ using System.Threading.Tasks;
 sealed partial class PawCoupApp {
     readonly AppConfig options=new AppConfig(optionsPath);
     string configWarning;
+    string mode="cursor";
+    bool WithCursor {get{return mode!="pet";}}
+    bool WithPets {get{return mode!="cursor";}}
     static readonly string[] idleStyles={"calm","normal","lively"};
     string PointStyle {get{return Option("pointStyle","dot")=="paw"?"paw":"dot";}}
     string IdleStyle {
@@ -27,6 +30,8 @@ sealed partial class PawCoupApp {
         bool migrate=!File.Exists(optionsPath)&&File.Exists(prefs);
         try{
             options.Load(prefs);
+            string requested=Option("mode","cursor");
+            if(requested=="pet"||requested=="hybrid")mode=requested;
             string name=Option("profile","daily");
             var scene=Scene.Parse(Option("scale","100")+","+Option("volume","0")+","+Option("point","1"));
             uint mods,vk;
@@ -63,6 +68,7 @@ sealed partial class PawCoupApp {
     }
     void SaveOptions(){
         if(check||!saveOnClose||!ValidId(coat))return;
+        options["mode"]=mode;
         options["hotkey"]=(hotkeyModifiers&15)+","+hotkeyVk;
         options["coat"]=coat;options["profile"]=baseProfile;
         options["scale"]=baseline.Scale.ToString(CultureInfo.InvariantCulture);
@@ -122,8 +128,8 @@ sealed partial class PawCoupApp {
             Win.UnregisterHotKey(Handle,next);throw;
         }
         if(hotkey)Win.UnregisterHotKey(Handle,hotkeyId);
-        if(!enabled)Win.UnregisterHotKey(Handle,next);
-        hotkey=enabled;hotkeyId=next;NotifyHotkey();
+        if(!enabled||!WithCursor)Win.UnregisterHotKey(Handle,next);
+        hotkey=enabled&&WithCursor;hotkeyId=next;NotifyHotkey();
     }
     static IEnumerable<string> ExistingLines(string path){
         return File.Exists(path)?File.ReadAllLines(path):new string[0];
@@ -266,7 +272,7 @@ sealed partial class PawCoupApp {
     void SetScene(Scene next){
         bool changed=point!=next.Point;
         scale=next.Scale;volume=next.Volume;point=next.Point;
-        if(enabled&&changed)ReleaseGuard();
+        if(enabled&&WithCursor&&changed)ReleaseGuard();
         UpdateProfileChecks();Sync();
     }
     void ApplyProfile(string name){
@@ -332,7 +338,8 @@ sealed partial class PawCoupApp {
     void SwitchCoat(string id){
         if(!ready||!labels.ContainsKey(id))return;
         EvaluateGrowth(enabled&&!muted&&!SessionPaused);
-        coat=id;stats["seen_"+coat]=1;
+        coat=id;if(world!=null)world.Primary.Coat=id;
+        stats["seen_"+coat]=1;
         state=action="";sleepSinceMs=0;
         // Drop a late frame from the old animal before accounting activity for the new one.
         waiting=false;ack=time.ElapsedMilliseconds;

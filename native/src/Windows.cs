@@ -344,7 +344,7 @@ sealed class Guard : IDisposable {
 }
 
 // A click-through topmost window, as small as the current pose. It never takes focus.
-sealed class Layer : NativeWindow, IDisposable {
+class Layer : NativeWindow, IDisposable {
     [StructLayout(LayoutKind.Sequential)] struct Header{
         public int size,width,height;public ushort planes,bits;public int compression,bytes,x,y,used,important;
     }
@@ -359,13 +359,17 @@ sealed class Layer : NativeWindow, IDisposable {
     IntPtr dc,bits,bmp,old;
     int n;
     bool visible;
-    public Layer(){
-        CreateHandle(new CreateParams{Caption="PawCoup · surface",Style=unchecked((int)0x80000000),ExStyle=0x080800A8});
+    protected Point Origin;
+    public Layer(bool interactive=false){
+        CreateHandle(new CreateParams{Caption="PawCoup · surface",Style=unchecked((int)0x80000000),ExStyle=interactive?0x08080088:0x080800A8,ClassStyle=interactive?8:0});
         dc=CreateCompatibleDC(IntPtr.Zero);
         if(dc==IntPtr.Zero)throw new Win32Exception();
     }
     void ReleaseBitmap(){
         if(bmp!=IntPtr.Zero){SelectObject(dc,old);Win.DeleteObject(bmp);bmp=IntPtr.Zero;n=0;}
+    }
+    protected unsafe bool Opaque(int x,int y){
+        return (uint)x<(uint)n&&(uint)y<(uint)n&&((byte*)bits)[4*(y*n+x)+3]>32;
     }
     public unsafe void Present(IntPtr data,int size,Point at){
         if(size!=n){
@@ -378,6 +382,7 @@ sealed class Layer : NativeWindow, IDisposable {
         Buffer.MemoryCopy(data.ToPointer(),bits.ToPointer(),n*n*4,n*n*4);
         var s=new Size(n,n);var origin=Point.Empty;var a=new Blend{opacity=255,alpha=1};
         if(!UpdateLayeredWindow(Handle,IntPtr.Zero,ref at,ref s,dc,ref origin,0,ref a,2))throw new Win32Exception();
+        Origin=at;
         if(!visible){SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x53);visible=true;}
     }
     public void Save(string path){

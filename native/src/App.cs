@@ -41,6 +41,58 @@ sealed partial class PawCoupApp : Form {
     bool locked,suspended,recovering,guardFailed;
     bool SessionPaused{get{return locked||suspended;}}
     Layer layer;
+    PetWorld world;
+    PetEntity drawingPet;
+    readonly ToolStripMenuItem modeMenu=new ToolStripMenuItem("运行模式");
+    void ChangeMode(string next){
+        if(!ready||check||closing||recovering||(next!="cursor"&&next!="pet"&&next!="hybrid"))return;
+        if(mode!=next){
+            // A mode change should not destroy a still-visible companion,
+            // restart its timers, or count an extra session.
+            if(enabled&&WithCursor!=(next!="pet")){
+                if(WithCursor){StopCursor();Post("hide");}
+                else if(!TakeCursor()){Sync();return;}
+                screen=IntPtr.Zero;Lookup();ack=time.ElapsedMilliseconds;
+                edges=wheel=oldButtons=oldVolume=0;lastLeftAt=midAt=0;
+                state=action="";paused=false;
+            }
+            mode=next;
+            if(enabled){
+                if(WithPets)StartPets();else StopPets();
+                ticks.Interval=MotionTick;
+            }
+            WriteSettings();
+        }
+        ControlChange(true);
+    }
+    void StartPets(){
+        if(world==null)world=new PetWorld(coat);
+    }
+    void StopPets(){
+        if(world==null)return;
+        if(drawingPet!=null){waiting=false;drawingPet=null;}
+        world.Dispose();world=null;Post("resetPets");
+    }
+    // One writer owns the whole buffer until its matching reply is consumed.
+    // The cursor gets first refusal each tick. Drain due companions between ticks.
+    void PumpPets(){
+        if(world==null||waiting||!enabled||SessionPaused||muted||closing||!releasing.IsCompleted)return;
+        drawingPet=world.Next();
+        if(drawingPet==null)return;
+        waiting=true;expected=++seq;
+        Post(world.Request(drawingPet,expected));
+    }
+    void PetFrame(string[] fields){
+        if(!waiting||drawingPet==null||fields.Length!=7||int.Parse(fields[1])!=expected||
+           int.Parse(fields[2])!=drawingPet.Id)return;
+        var pet=drawingPet;drawingPet=null;waiting=false;ack=time.ElapsedMilliseconds;
+        if(world==null||SessionPaused||muted)return;
+        int size=int.Parse(fields[5]);
+        if(size<1||size>cap)throw new InvalidDataException("桌宠帧尺寸异常。");
+        pet.State=fields[6];
+        pet.Layer.Present(shared.Buffer,size,new Point(int.Parse(fields[3]),int.Parse(fields[4])));
+        PumpPets();
+    }
     bool ready,enabled,waiting,paused,closing,hotkey,point=true,subscribed;
     bool saveOnClose=true;
     int scale=100,volume=0,wheel,edges,oldButtons,oldVolume,seq,expected;
@@ -188,7 +240,7 @@ sealed partial class PawCoupApp : Form {
         if(muted==on)return;
         muted=on;ResetStatus();
         // Hiding only the drawing layer would leave the application's almost invisible cursor in place.
-        if(on){rewards.Clear();ReleaseGuard();Post("hide");Bump("backoff");}
+        if(on){if(world!=null)world.Pause();rewards.Clear();ReleaseGuard();Post("hide");Bump("backoff");}
         else Bump("backoff_end");
     }
     void CheckQuiet(){
@@ -206,6 +258,11 @@ sealed partial class PawCoupApp : Form {
         menu.Items.Add("打开控制台",null,delegate{BringBack();});
         toggle=new ToolStripMenuItem("启用系统光标",null,delegate{ControlChange(!enabled);});
         menu.Items.Add(toggle);
+        foreach(string id in new[]{"cursor","pet","hybrid"}){
+            var choice=new ToolStripMenuItem(id=="cursor"?"光标跟随":id=="pet"?"独立桌宠":"混合双开",null,delegate{ChangeMode(id);});
+            choice.Tag=id;modeMenu.DropDownItems.Add(choice);
+        }
+        menu.Items.Add(modeMenu);
         menu.Items.Add("打开离线网站",null,delegate{Open("play");});
         menu.Items.Add(partners);menu.Items.Add(performancesMenu);
         var conf=new ToolStripMenuItem("配置");
@@ -249,7 +306,7 @@ sealed partial class PawCoupApp : Form {
     }
     void ToggleRecord(){
         if(recording){FinishRecord();return;}
-        if(!enabled){Post("note 请先启用系统光标再录制。");return;}
+        if(!enabled||!WithCursor){Post("note 请先启用系统光标再录制。");return;}
         recording=true;recordStart=recordPrev=time.ElapsedMilliseconds;
         recordFrames.Clear();recordDelay.Clear();
         Post("note 开始录制，约 3 秒后自动保存到「图片\\PawCoup」。");
@@ -297,6 +354,7 @@ sealed partial class PawCoupApp : Form {
             .Replace("{{SCULPT}}",Script("site\\engine","sculpt.js"))
             .Replace("{{PAINT}}",Script("site\\engine","paint.js"))
             .Replace("{{MOTION}}",Script("site\\engine","motion.js"))
+            .Replace("{{DESKTOP_PET}}",Script("site\\engine","desktop-pet.js"))
             .Replace("{{RENDERER}}",Script("native\\ui","renderer.js"));
     }
     async Task LoadRenderer(){
@@ -326,10 +384,11 @@ sealed partial class PawCoupApp : Form {
     void Sync(){
         if(!ready||closing)return;
         core.PostWebMessageAsJson(string.Format(CultureInfo.InvariantCulture,
-            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5},\"idleStyle\":\"{6}\",\"deterministic\":{7},\"pointStyle\":\"{8}\"}}",
+            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5},\"idleStyle\":\"{6}\",\"deterministic\":{7},\"pointStyle\":\"{8}\",\"mode\":\"{9}\"}}",
             coat,scale,point?"true":"false",volume,enabled?"true":"false",(!check&&Startup)?"true":"false",
-            IdleStyle,check?"true":"false",PointStyle));
-        if(toggle!=null)toggle.Text=enabled?"恢复系统光标":"启用系统光标";
+            IdleStyle,check?"true":"false",PointStyle,mode));
+        foreach(ToolStripMenuItem item in modeMenu.DropDownItems)item.Checked=(string)item.Tag==mode;
+        if(toggle!=null)toggle.Text=WithPets?(enabled?"停止陪伴":"启动陪伴"):(enabled?"恢复系统光标":"启用系统光标");
     }
     void MessageFromPage(string text){
         string[] p=text.Split(' ');
@@ -366,7 +425,9 @@ sealed partial class PawCoupApp : Form {
             return;
         }
         if(p[0]=="error")throw new Exception(text);
-        if(p[0]=="frame"){Frame(p);return;}
+        if(p[0]=="frame"){Frame(p);PumpPets();return;}
+        if(p[0]=="framePet"){PetFrame(p);return;}
+        if(p[0]=="mode"&&p.Length==2){ChangeMode(p[1]);return;}
         if(check||!ready)return;
         if(text=="on"||text=="off"){ControlChange(text=="on");return;}
         if(text=="stats"){EvaluateGrowth(enabled&&!muted&&!SessionPaused);Post("stats "+JsonStats());return;}
@@ -397,9 +458,13 @@ sealed partial class PawCoupApp : Form {
             case "volume":volume=Math.Max(0,Math.Min(100,int.Parse(p[1])));break;
             case "point":
                 point=p[1]=="1";
-                if(enabled)ReleaseGuard();break;
+                if(enabled&&WithCursor)ReleaseGuard();break;
             case "startup":try{Startup=p[1]=="1";}catch(Exception ex){Post("note "+ex.Message);}break;
-            case "action":if(knownActions.Contains(p[1]))action=p[1];return;
+            case "action":
+                if(knownActions.Contains(p[1])){
+                    if(!WithCursor&&world!=null)world.Perform(p[1]);else action=p[1];
+                }
+                return;
             case "open":Open(p[1]);return;
         }
         if(p[0]=="scale"||p[0]=="volume"||p[0]=="point")RememberManual();
@@ -410,14 +475,18 @@ sealed partial class PawCoupApp : Form {
         try{if(on&&!enabled&&!recovering)StartActive();else if(!on)Stop();Sync();}
         catch(Exception e){Fault(e);}
     }
+    bool TakeCursor(){
+        if(guardFailed){Post("note 保护进程异常，请退出后重新打开 PawCoup。");return false;}
+        if(check)return true;
+        hotkey=Win.RegisterHotKey(Handle,hotkeyId,hotkeyModifiers,hotkeyVk);
+        if(!hotkey){BringBack();Post("hotkeyConflict");return false;}
+        subscribed=Win.RegisterMouse(Handle,true);
+        if(subscribed)return true;
+        Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;
+        Post("note 鼠标输入初始化失败，系统光标未更改。");return false;
+    }
     void StartActive(){
-        if(guardFailed)throw new Exception("保护进程异常，请退出后重新打开 PawCoup。");
-        if(!check){
-            hotkey=Win.RegisterHotKey(Handle,hotkeyId,hotkeyModifiers,hotkeyVk);
-            if(!hotkey){BringBack();Post("hotkeyConflict");return;}
-            subscribed=Win.RegisterMouse(Handle,true);
-            if(!subscribed)throw new Exception("鼠标输入初始化失败。");
-        }
+        if(WithCursor&&!TakeCursor())return;
         bounds=SystemInformation.VirtualScreen;
         screen=IntPtr.Zero;Lookup();ack=time.ElapsedMilliseconds;
         edges=wheel=oldButtons=oldVolume=0;lastLeftAt=0;activeMs=0;lastNow=time.ElapsedMilliseconds;statStamp=lastNow;
@@ -427,6 +496,7 @@ sealed partial class PawCoupApp : Form {
             if(!sessionReg)throw new Exception("无法接收锁屏通知，已取消启用。");
             TrackDay();Bump("sessions");stats["seen_"+coat]=1;
         }
+        if(WithPets)StartPets();
         muted=false;denyStamp=-501;
         enabled=true;waiting=false;paused=false;action="";ticks.Interval=MotionTick;
     }
@@ -438,7 +508,7 @@ sealed partial class PawCoupApp : Form {
         }
     }
     void ReleaseGuard(){
-        waiting=false;
+        waiting=false;drawingPet=null;
         if(guard!=null){
             Guard old=guard;guard=null;old.Cancel();
             releasing=Task.Run(()=>old.Dispose());
@@ -467,23 +537,25 @@ sealed partial class PawCoupApp : Form {
         }catch(Exception e){if(!closing)MessageBox.Show(e.Message,title);}
         finally{recovering=false;}
     }
+    void StopCursor(){
+        ResetStatus();ReleaseGuard();
+        if(recording){recording=false;recordFrames.Clear();recordDelay.Clear();}
+        if(hotkey){Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;}
+        if(subscribed){Win.RegisterMouse(Handle,false);subscribed=false;}
+    }
     void Stop(){
-        ResetStatus();
         sleepSinceMs=0;rewards.Clear();
         enabled=false;waiting=false;paused=false;muted=false;
-        ReleaseGuard();
+        StopCursor();StopPets();
         if(autoAppliedProfile!=null){
             autoAppliedProfile=null;scale=baseline.Scale;volume=baseline.Volume;point=baseline.Point;UpdateProfileChecks();
         }
         lastProcess=null;
-        if(recording){recording=false;recordFrames.Clear();recordDelay.Clear();}
         int mins=(int)(activeMs/60000);if(activeMs%60000>=30000)mins++;
         if(mins>0)Bump("activeMin",mins);
         activeMs=0;
         WriteStats();
         locked=suspended=false;
-        if(hotkey){Win.UnregisterHotKey(Handle,hotkeyId);hotkey=false;}
-        if(subscribed){Win.RegisterMouse(Handle,false);subscribed=false;}
         if(sessionReg){Win.WTSUnRegisterSessionNotification(Handle);sessionReg=false;}
         if(ready&&!closing){Post("hide");ticks.Interval=100;}
     }
@@ -508,7 +580,7 @@ sealed partial class PawCoupApp : Form {
         if(SessionPaused||recovering||!releasing.IsCompleted||releasing.IsFaulted){
             lastNow=ack=now;return;
         }
-        if(now-ack>2300)throw new TimeoutException("渲染超时，已停止光标。");
+        if((waiting||WithCursor)&&now-ack>2300)throw new TimeoutException("渲染超时，已停止光标。");
         if(recording&&now-recordStart>3600&&recordFrames.Count==0){recording=false;Post("note 未捕获到画面，录制已取消。");}
         if(guard!=null&&guard.Pulse())Lookup();
         if(waiting||check)return;
@@ -523,6 +595,10 @@ sealed partial class PawCoupApp : Form {
         }else sleepSinceMs=0;
         if(now-statStamp>60000){statStamp=now;WriteStats();}
         if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
+        if(world!=null){
+            world.Step(now);
+            if(!WithCursor){ack=now;PumpPets();return;}
+        }
         int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;
         PollStatus(now,volumeKey);
         Win.CursorInfo ci=new Win.CursorInfo();ci.size=Marshal.SizeOf(ci);
@@ -532,10 +608,10 @@ sealed partial class PawCoupApp : Form {
             if(!paused){layer.Hide();Post("pause");paused=true;hiddenAt=now;}
             wheel=edges=oldButtons=0;oldVolume=volumeKey;ack=now;midAt=0;
             if(now-hiddenAt>900){Lookup();hiddenAt=now;}
-            ticks.Interval=25;
+            ticks.Interval=WithPets?MotionTick:25;
             // Typing can hide the pointer or select the I-beam. Leave
             // those roles alone and request just the temporary badge.
-            if(!found||(ci.flags&2)!=0||now>=statusUntil){layer.Hide();return;}
+            if(!found||(ci.flags&2)!=0||now>=statusUntil){layer.Hide();PumpPets();return;}
             role=3;
         }else paused=false;
         Point p=ci.position;
@@ -575,7 +651,7 @@ sealed partial class PawCoupApp : Form {
         oldVolume=volumeKey;action="";wheel=edges=0;
     }
     void Draw(long now,int x,int y,int role,int buttons,int pressed,int steps,int key,string cmd){
-        waiting=true;expected=++seq;
+        drawingPet=null;waiting=true;expected=++seq;
         Post(string.Format(CultureInfo.InvariantCulture,"draw {0} {1} {2} {3} {4} {5} {6:0.###} {7} {8} {9} {10} {11} {12}",
             expected,now,x,y,bounds.Width,bounds.Height,dpi,role,buttons,pressed,steps,key,cmd));
     }
@@ -585,7 +661,7 @@ sealed partial class PawCoupApp : Form {
         recordFrames.Add(Gif.Capture(shared.Buffer,recordSrc,n));
     }
     void Frame(string[] p){
-        if(!waiting||!enabled||p.Length!=6||int.Parse(p[1])!=expected)return;
+        if(!WithCursor||drawingPet!=null||!waiting||!enabled||p.Length!=6||int.Parse(p[1])!=expected)return;
         waiting=false;ack=time.ElapsedMilliseconds;
         int l=int.Parse(p[2]),t=int.Parse(p[3]),n=int.Parse(p[4]);
         if(n<1||n>cap)throw new InvalidDataException("帧尺寸异常。");
@@ -608,12 +684,13 @@ sealed partial class PawCoupApp : Form {
             CaptureFrame(n,delay2);
             if(recordFrames.Count>=200||time.ElapsedMilliseconds-recordStart>3000)FinishRecord();
         }
-        int delay=p[5]=="sleep"?37:MotionTick;
+        int delay=!WithPets&&p[5]=="sleep"?37:MotionTick;
         if(ticks.Interval!=delay)ticks.Interval=delay;
     }
     const int WM_WTSSESSION_CHANGE=0x02B1,WM_POWERBROADCAST=0x0218,WM_DISPLAYCHANGE=0x007E,WM_DPICHANGED=0x02E0;
     const int WTS_SESSION_LOCK=7,WTS_SESSION_UNLOCK=8,PBT_APMSUSPEND=4,PBT_APMRESUMEAUTOMATIC=18;
     void ResetDesktop(){
+        if(world!=null)world.Pause();
         rewards.Clear();ReleaseGuard();ResetStatus();Post("hide");
         screen=IntPtr.Zero;bounds=SystemInformation.VirtualScreen;dpi=1;
         wheel=edges=oldButtons=oldVolume=0;

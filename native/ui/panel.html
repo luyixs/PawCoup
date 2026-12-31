@@ -17,6 +17,15 @@ header,footer,.row,.setting,.heading{display:flex;align-items:center;justify-con
 header{height:74px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:8px;font-size:25px;letter-spacing:-.8px;font-weight:700}
 #mark{width:42px;height:42px}#status{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
 #status:before{content:'';width:8px;height:8px;background:#aaa9a3;border-radius:50%}#status.on:before{background:#508c68}
+#modeSwitch{display:flex;gap:2px;background:var(--dim);padding:4px;border-radius:24px;margin-left:10px}
+#modeSwitch button{min-height:32px;background:transparent;padding:0 12px;font-size:13px}
+#modeSwitch button:hover{background:#ffffff80}
+#modeSwitch button[aria-pressed=true]{background:var(--paper);font-weight:700;box-shadow:0 1px 4px #0001}
+@media(max-width:875px){
+header:has(#modeSwitch){height:auto;flex-wrap:wrap;padding:8px 0}
+#modeSwitch{order:1;flex-basis:100%;margin:0}
+#modeSwitch button{flex:1}
+}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,44%);gap:5%;align-items:center;min-height:calc(100vh - 142px);padding:20px 0}
 .stage{text-align:center;min-width:0}.stage h1{font-size:24px;margin:0;letter-spacing:.04em}
 #stage{display:block;width:100%;height:clamp(274px,calc(100vh - 316px),420px);touch-action:none;cursor:pointer}
@@ -105,6 +114,11 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 <body>
 <header>
   <div class="brand"><canvas id="mark" aria-hidden="true"></canvas>PawCoup</div>
+  <div id="modeSwitch" role="group" aria-label="切换并启用运行模式">
+    <button data-mode="cursor" disabled>光标跟随</button>
+    <button data-mode="pet" disabled>独立桌宠</button>
+    <button data-mode="hybrid" disabled>混合双开</button>
+  </div>
   <div id="status" role="status">正在准备…</div>
   <button class="plain" data-open="tray"><svg viewBox="0 0 24 24"><path d="M4 14v5h16v-5M12 3v11m-4-4 4 4 4-4"/></svg>收起到托盘</button>
 </header>
@@ -124,7 +138,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
     </div>
     <p class="hint" id="guide"></p>
   </section>
-  <section aria-label="光标设置">
+  <section aria-label="伙伴设置">
     <div class="heading"><h2>选择伙伴</h2><button id="customize" class="plain" aria-haspopup="dialog">外观工坊</button></div>
     <div id="coats" role="group" aria-label="选择动物"></div>
     <div class="setting"><label for="scale">大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
@@ -132,7 +146,8 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
     <div class="setting"><label for="point">显示精确点击点</label><input type="checkbox" class="toggle" id="point" checked></div>
     <div class="setting"><label for="startup">登录 Windows 时自动启用</label><input type="checkbox" class="toggle" id="startup"></div>
     <button id="power" disabled>启用系统光标</button>
-    <p class="hint">按 <strong id="hotkeyLabel"></strong> 或关闭窗口恢复系统光标</p>
+    <p class="hint" id="cursorHint">按 <strong id="hotkeyLabel"></strong> 或关闭窗口恢复系统光标</p>
+    <p class="hint" id="petHint" hidden>保留 Windows 原生指针，收起到托盘后伙伴会继续陪伴。</p>
   </section>
 </main>
 <footer>
@@ -233,6 +248,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 <script>{{SCULPT}}</script>
 <script>{{PAINT}}</script>
 <script>{{MOTION}}</script>
+<script>{{DESKTOP_PET}}</script>
 <script>{{RENDERER}}</script>
 </body>
 </html>
