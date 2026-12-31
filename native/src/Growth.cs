@@ -27,7 +27,7 @@ sealed partial class PawCoupApp {
         }
     }
     static readonly Achievement[] achievements={
-        new Achievement("hello","初次见面","启用一次光标",a=>a.Value("sessions")>0),
+        new Achievement("hello","初次见面","启用一次桌宠或光标",a=>a.Value("sessions")>0),
         new Achievement("all","大艺术家","遇见全部动作",a=>a.PosesSeen()==knownActions.Length),
         new Achievement("cool","停不下来","完成一次滚轮连翻 · 墨镜",a=>a.Value("comboCount")>0,"墨镜"),
         new Achievement("sample","采集春天","第一次中键取色",a=>a.Value("picks")>0),
@@ -46,11 +46,32 @@ sealed partial class PawCoupApp {
         int today=int.Parse(DateTime.Now.ToString("yyyyMMdd",CultureInfo.InvariantCulture),CultureInfo.InvariantCulture);
         if(Value("lastDay")!=today){stats["lastDay"]=today;Bump("days");}
     }
-    void TrackTime(long delta){
-        string key="petMs_"+coat;
+    readonly HashSet<string> credited=new HashSet<string>();
+    int creditTurn;
+    void CreditTime(string id,long delta){
+        if(credited.Add(id))stats["seen_"+id]=1;
+        string key="petMs_"+id;
         long ms=Value(key)+delta;
-        if(ms>=60000)Bump("petMin_"+coat,(int)(ms/60000));
+        if(ms>=60000)Bump("petMin_"+id,(int)(ms/60000));
         stats[key]=(int)(ms%60000);
+    }
+    void TrackTime(long delta){
+        if(delta<=0)return;
+        int pets=world!=null&&PetsVisible?roster.Count:0;
+        if(pets==0){
+            if(WithCursor)CreditTime(coat,delta);
+            return;
+        }
+        // One elapsed millisecond can be credited only once, even in hybrid
+        // mode. Rotate remainder milliseconds so each slot gets a fair turn.
+        int count=pets+(WithCursor?1:0),extra=(int)(delta%count);
+        long share=delta/count;
+        creditTurn%=count;
+        for(int i=0;i<count;i++){
+            string id=i<pets?roster[i].Coat:coat;
+            CreditTime(id,share+((i+count-creditTurn)%count<extra?1:0));
+        }
+        creditTurn=(creditTurn+extra)%count;
     }
     void SendUnlocks(){
         var keys=achievements.Where(item=>Value("ach_"+item.Key)>0).Select(item=>"\""+item.Key+"\"");
@@ -64,19 +85,24 @@ sealed partial class PawCoupApp {
             stats[key]=1;changed=true;
             if(notify)rewards.Enqueue((item.Reward==null?"达成 · ":"已解锁 · ")+(item.Reward??item.Name));
         }
-        int level=Level(coat);
-        if(level>Value("level_"+coat)){
-            stats["level_"+coat]=level;
-            if(level>1&&notify)rewards.Enqueue(labels[coat][1]+" · Lv."+level);
-        }
+        CheckLevel(coat,notify);
+        if(world!=null&&PetsVisible)
+            foreach(var slot in roster)CheckLevel(slot.Coat,notify);
         if(changed){SendUnlocks();WriteStats();}
+    }
+    void CheckLevel(string id,bool notify){
+        int level=Level(id);
+        if(level<=Value("level_"+id))return;
+        stats["level_"+id]=level;
+        if(level>1&&notify)rewards.Enqueue(labels[id][1]+" · Lv."+level);
     }
     void TickGrowth(long now){
         if(now<growthStamp)return;
         growthStamp=now+1000;
         TrackDay();EvaluateGrowth(true);
-        if(rewards.Count==0||now<nextReward||now<breakCooldown||paused||state=="sleep")return;
-        Post("badge 3500 "+rewards.Dequeue());nextReward=now+4100;
+        if(rewards.Count==0||now<nextReward||now<breakCooldown||
+            (WithCursor&&(paused||state=="sleep")))return;
+        Post((WithCursor?"badge 3500 ":"note ")+rewards.Dequeue());nextReward=now+4100;
     }
     string GrowthJson(){
         int level=Level(coat),score=Score(coat);

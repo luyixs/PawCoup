@@ -67,7 +67,7 @@ sealed partial class PawCoupApp : Form {
     }
     void StartPets(){
         if(world!=null)return;
-        world=new PetWorld(coat);
+        world=new PetWorld(roster);
         world.Context=PetMenu;
         world.Interacted=p=>Bump("petHits_"+p.Coat);
         ApplyPetSettings();RegisterPetHotkey();UpdateVisibility();
@@ -98,7 +98,7 @@ sealed partial class PawCoupApp : Form {
         var species=new ToolStripMenuItem("切换伙伴 · "+labels[p.Coat][1]);
         foreach(string id in allCoats){
             var item=new ToolStripMenuItem(labels[id][1],null,delegate{
-                if(owner==world)SwitchCoat(id);
+                if(owner==world)ChangeRoster("petCoat",p.Id,id);
             });
             item.Checked=id==p.Coat;species.DropDownItems.Add(item);
         }
@@ -111,8 +111,19 @@ sealed partial class PawCoupApp : Form {
         }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("跳到任务栏",null,delegate{if(owner==world)owner.Command(p,"floor");});
-        menu.Items.Add("随机跳上窗口",null,delegate{if(owner==world)owner.Command(p,"window");}).Enabled=PerchEnabled;
-        menu.Items.Add(new ToolStripMenuItem("允许爬窗口",null,delegate{TogglePerch();}){Checked=PerchEnabled});
+        menu.Items.Add("随机跳上窗口",null,delegate{if(owner==world)owner.Command(p,"window");}).Enabled=PerchEnabled&&p.Perch;
+        bool perchWasOn=PerchEnabled;
+        menu.Items.Add(new ToolStripMenuItem("允许爬窗口",null,delegate{
+            if(!PerchEnabled)TogglePerch();
+            if(owner==world)ChangeRoster("petPerch",p.Id,p.Perch&&PerchEnabled&&perchWasOn?"0":"1");
+        }){Checked=PerchEnabled&&p.Perch});
+        menu.Items.Add("添加一位伙伴",null,delegate{
+            string next=allCoats.FirstOrDefault(id=>roster.All(slot=>slot.Coat!=id))??coat;
+            if(owner==world)ChangeRoster("petAdd",0,next);
+        }).Enabled=roster.Count<4;
+        menu.Items.Add("送走这只伙伴",null,delegate{
+            if(owner==world)ChangeRoster("petRemove",p.Id,"");
+        }).Enabled=roster.Count>1;
         menu.Items.Add("外观工坊",null,delegate{BringBack();Post("petAtelier "+p.Coat);});
         menu.Items.Add("切回光标模式",null,delegate{ChangeMode("cursor");});
         menu.Items.Add("隐藏桌宠",null,delegate{TogglePets();});
@@ -453,6 +464,7 @@ sealed partial class PawCoupApp : Form {
                 throw new InvalidDataException("角色 ID 为空、重复或含有非法字符。");
             allCoats=ids;
             if(!allCoats.Contains(coat))coat=ids[0];
+            ReadRoster();
             return;
         }
         if(p[0]=="partners"){
@@ -655,6 +667,7 @@ sealed partial class PawCoupApp : Form {
         if(muted||!releasing.IsCompleted||releasing.IsFaulted){wheel=edges=oldButtons=0;ack=now;return;}
         if(world!=null){
             if(PetsVisible)world.Step(now);
+            if(watchPets&&now>=nextRoster){SendRoster();nextRoster=now+650;}
             if(!WithCursor){ack=now;PumpPets();return;}
         }
         int volumeKey=Win.GetAsyncKeyState(0xAF)<0?1:Win.GetAsyncKeyState(0xAE)<0?2:Win.GetAsyncKeyState(0xAD)<0?3:0;

@@ -100,6 +100,14 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 #desktopPets .pair{min-height:28px;gap:10px}
 #desktopPets .pair input[type=range]{min-width:60px}
 #petKeyChoice{flex:1}
+#rosterCard{background:white;border-radius:16px;padding:14px;margin:12px 0}
+#rosterCard h3{font-size:15px;margin:0}
+#rosterCard .tools{margin:8px 0 0}
+#rosterCard .member{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #e6e6e2;padding:10px 0}
+#rosterCard .member small{flex:1;min-width:92px;color:var(--muted);font-variant-numeric:tabular-nums}
+#rosterCard .member label{display:flex;gap:4px;align-items:center;font-size:13px}
+#rosterCard .member button{padding:3px 10px;font-size:13px}
+#rosterCard button:disabled{cursor:not-allowed}
 #inputStatus{display:block;font-size:13px;line-height:1.7;margin-top:4px;user-select:text}
 #sampleBadge{background:#fff;border:1px solid #999991;border-radius:18px;padding:6px 13px;font-weight:650;box-shadow:0 3px 9px #0001}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
@@ -192,6 +200,14 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
      <output id="petPercent" for="petScale">100%</output></div>
    <div class="tools"><button id="recallPets">召回到当前屏幕任务栏</button></div>
    <p>在独立桌宠或混合模式下，按住伙伴拖动，松手抛出。双击看招牌动作，右键打开伙伴菜单。</p>
+   <section id="rosterCard" aria-labelledby="rosterTitle">
+     <div class="heading"><h3 id="rosterTitle">桌面伙伴阵容 <span id="rosterCount"></span></h3>
+       <button id="recallPrimary">召集到主屏任务栏</button></div>
+     <div id="petRoster"></div>
+     <div class="tools"><select id="newPetCoat" aria-label="选择要添加的伙伴"></select>
+       <button id="petAdd" disabled>添加一位伙伴</button></div>
+     <p>保留 1～4 位伙伴。相同物种共享外观，每位伙伴可以单独设置是否爬窗。</p>
+   </section>
    <label for="petKeyChoice">桌宠隐显热键</label>
    <div class="tools"><select id="petKeyChoice"></select><button id="capturePetKey">录制</button>
      <button class="save" id="savePetHotkey">保存热键</button></div>

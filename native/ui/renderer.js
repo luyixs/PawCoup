@@ -151,7 +151,7 @@
     $('cursorHint').hidden = petOnly;
     $('petHint').hidden = !petOnly;
     $('scaleLabel').textContent = petOnly ? '预览大小' : '光标大小';
-    $('recallPets').disabled = !active || msg.mode === 'cursor';
+    $('recallPets').disabled = $('recallPrimary').disabled = !active || msg.mode === 'cursor';
     $('point').disabled = petOnly;
     $('pointStyle').disabled = petOnly || !msg.point;
     document.querySelector('[data-open="record"]').disabled = petOnly;
@@ -208,6 +208,64 @@
   $('petScale').oninput = () => { $('petPercent').textContent = $('petScale').value + '%'; };
   $('petScale').onchange = () => send('petScale ' + $('petScale').value);
   $('recallPets').onclick = () => send('recallPets');
+  $('recallPrimary').onclick = () => send('recallPrimary');
+  const memberRows = new Map();
+  function animalOptions() {
+    return ids.map((id) => new Option(animals[id].label, id));
+  }
+  $('newPetCoat').replaceChildren(...animalOptions());
+  $('petAdd').onclick = () => {
+    if (memberRows.size < 4) send('petAdd ' + $('newPetCoat').value);
+  };
+  function createMemberRow(id) {
+    const row = document.createElement('div'), choice = document.createElement('select');
+    const location = document.createElement('small'), label = document.createElement('label');
+    const perch = document.createElement('input'), edit = document.createElement('button');
+    const remove = document.createElement('button');
+    row.className = 'member';
+    choice.setAttribute('aria-label', '切换伙伴 ' + id);
+    choice.replaceChildren(...animalOptions());
+    choice.onchange = () => send('petCoat ' + id + ' ' + choice.value);
+    perch.type = 'checkbox';
+    perch.onchange = () => send('petPerch ' + id + ' ' + Number(perch.checked));
+    label.append(perch, '爬窗');
+    edit.textContent = '换装';
+    edit.onclick = () => send('petEdit ' + id);
+    remove.textContent = '送走';
+    remove.onclick = () => send('petRemove ' + id);
+    row.append(choice, location, label, edit, remove);
+    $('petRoster').append(row);
+    return { row, choice, location, perch, remove };
+  }
+  const petLabels = {
+    off: '未启用', hidden: '已隐藏', greet: '打招呼', play: '嬉戏', napTogether: '一起打盹',
+    air: '腾空', drag: '拎起', stroke: '被轻抚', snack: '吃零食', dance: '律动',
+  };
+  function updateRoster(payload) {
+    // Update only the live text on a position tick. Keep keyboard focus and
+    // any open species menu on its original instance, even after a removal.
+    const observed = new Set();
+    for (const item of payload.split('|')) {
+      const [id, coat, perch, x, y, state] = item.split(',');
+      if (!ids.includes(coat) || observed.size >= 4) continue;
+      observed.add(id);
+      const member = memberRows.get(id) || createMemberRow(id);
+      memberRows.set(id, member);
+      if (member.choice.value !== coat) member.choice.value = coat;
+      if (member.perch.checked !== (perch === '1')) member.perch.checked = perch === '1';
+      const caption = (petLabels[state] || describe(state, coat)) +
+        (state === 'off' || state === 'hidden' ? '' : ' · ' + x + ', ' + y);
+      if (member.location.textContent !== caption) member.location.textContent = caption;
+    }
+    for (const [id, member] of memberRows) {
+      if (!observed.has(id)) {
+        member.row.remove();
+        memberRows.delete(id);
+      } else member.remove.disabled = observed.size <= 1;
+    }
+    $('rosterCount').textContent = observed.size + ' / 4';
+    $('newPetCoat').disabled = $('petAdd').disabled = observed.size >= 4;
+  }
   for (const field of ['point', 'startup'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
@@ -463,6 +521,8 @@
         const frame = PawPetWorld.renderPet(request, ctx, clearSurface, limit);
         publish(request.seq, frame.left, frame.top, frame.size, frame.state, request.id);
       } else if (data === 'resetPets') PawPetWorld.reset();
+      else if (data.startsWith('forgetPet ')) PawPetWorld.forget(Number(data.slice(10)));
+      else if (data.startsWith('petRoster ')) updateRoster(data.slice(10));
       else if (data.startsWith('petAtelier ')) openAtelier(data.split(' ')[1]);
       else if (data.startsWith('petSettings ')) {
         const [, key, perch, percent, visible] = data.split(' ');
@@ -578,8 +638,8 @@
     }
     if (!samples.length) $('colors').textContent = '启用光标后，按住中键半秒取色。';
   }
-  function describe(id) {
-    const a = animals[config.coat];
+  function describe(id, coat = config.coat) {
+    const a = animals[coat];
     const limb = a.limbNoun;
     return (
       {
@@ -680,8 +740,15 @@
     gestures(['signature', 'spinFall', 'voice']);
     $('saveGestures').click();
   };
+  let watchingPets = false;
+  function watchPets(on) {
+    if (watchingPets === on) return;
+    watchingPets = on;
+    send('watchPets ' + Number(on));
+  }
   function page(id) {
     stopCapture();
+    watchPets(id === 'desktopPets');
     if (id === 'toolbox') refreshInput();
     $('settingNote').textContent = '';
     for (const b of $('settings').querySelectorAll('[data-page]'))
@@ -780,7 +847,10 @@
     };
     $(id).onblur = stopCapture;
   }
-  $('settings').onclose = stopCapture;
+  $('settings').onclose = () => {
+    watchPets(false);
+    stopCapture();
+  };
   $('saveHotkey').onclick = () => send('saveHotkey ' + $('keyChoice').value);
   $('savePetHotkey').onclick = () => {
     if ($('petKeyChoice').value) send('petHotkey ' + $('petKeyChoice').value);

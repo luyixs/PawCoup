@@ -49,6 +49,47 @@
   }
 
   const signed = (v) => min(1, max(-1, v));
+  const ease = (x) => {
+    const t = max(0, min(1, x));
+    return t * t * (3 - 2 * t);
+  };
+  const social = {
+    greet({ coat, face }, age) {
+      const p = clips.idle.pose(age / clips.idle.duration, coat);
+      const nod = exp(-(((age - 0.68) / 0.18) ** 2));
+      const look = ease(age / 0.37) * ease((1.9 - age) / 0.44);
+      p.nod -= 3.4 * nod;
+      p.twist += face * 0.21 * look;
+      p.lookX = face * look;
+      p.smile = nod;
+      p.blush = 0.46 * look;
+      p.ear += 0.4 * nod;
+      return p;
+    },
+    play({ coat, face, lead }, age) {
+      if (lead) return clips.affection.pose(age / clips.affection.duration, coat);
+      // A little anticipation, then the answering paw on the first pet's
+      // affectionate beat. Keep the follower's own species and paw shape.
+      const p = clips.sit.pose(age / clips.sit.duration, coat);
+      const answer = (age - 1.02) / 0.88;
+      const paw = face < 0 ? clips.pawLeft : clips.pawRight;
+      const q = PawClips.mix(p, paw.pose(answer, coat), ease(answer * 4) * ease((1 - answer) * 3));
+      q.lookX = face * 0.71;
+      q.tilt += face * 0.14 * sin(age * 3);
+      q.blush = ease(age - 0.48);
+      q.smile = ease((age - 1.55) / 0.42);
+      return q;
+    },
+    napTogether({ coat, lead }, age) {
+      const t = age - (lead ? 0 : 0.72);
+      if (t < 0) return clips.sit.pose(age / clips.sit.duration, coat);
+      const down = clips.lieDown.pose(t / clips.lieDown.duration, coat);
+      const slumber = t - clips.lieDown.duration;
+      if (slumber <= 0) return down;
+      return PawClips.mix(down, clips.sleep.pose(slumber / clips.sleep.duration, coat), ease(slumber / 0.34));
+    },
+  };
+
   function dangle(p, pet, age) {
     const swing = sin(age * 8);
     p.gait = 0.5;
@@ -86,7 +127,8 @@
     pet.vx = vx;
     pet.vy = request.vy;
     const air = request.air && action !== 'stretch';
-    const commanded = !air && Object.hasOwn(clips, action);
+    const paired = !air && Object.hasOwn(social, action);
+    const commanded = !air && (paired || Object.hasOwn(clips, action));
     if (commanded || air) pet.restAt = now;
     const state = air ? 'air' : commanded ? action : resting((now - pet.restAt) * 0.001);
     const paw = state === 'pawLeft' || state === 'pawRight';
@@ -113,11 +155,11 @@
     // Clip duration getters for walk/run use the cursor's current species.
     // Resolve those two periods locally without changing the shared picker.
     const moving = state === 'walk' || state === 'run';
-    const clip = air ? clips.idle : clips[state];
+    const clip = air || paired ? clips.idle : clips[state];
     const duration = moving ? PawRig.ANIMALS[coat][state] : clip.duration;
     const age = max(0, now - pet.started) * 0.001;
     const phase = age / duration;
-    const p = clip.pose(clip.loop ? phase % 1 : phase, coat);
+    const p = paired ? social[state](request, age) : clip.pose(clip.loop ? phase % 1 : phase, coat);
     const edge = state === 'idle' || state === 'sit' ? request.edge || 0 : 0;
     if (air) airborne(p, pet, age);
     if (request.drag && state === 'stretch') dangle(p, pet, age);
@@ -140,6 +182,15 @@
     if (moving || (air && Math.abs(vx) > 12)) heading = vx < 0 ? -1.33 : 1.33;
     if (state === 'roll') heading = pet.rollYaw;
     if (paw) heading = atan2(pet.hit.dx, 18);
+    if (paired) heading = request.face * (state === 'napTogether' ? 0.73 : 1.04);
+    if (moving || state === 'idle' || state === 'sit' || state === 'greet') {
+      // The host separates the feet. Yield at the shoulders first so the
+      // silhouettes part softly instead of snapping at contact.
+      const space = signed(request.space || 0);
+      p.slide += 3.2 * space;
+      p.root.roll -= 0.065 * space;
+      p.tilt += 0.08 * space;
+    }
     const turn = heading - pet.yaw;
     pet.yaw += atan2(sin(turn), cos(turn)) * (1 - exp(-dt * (paw || state === 'roll' ? 29 : 12)));
     p.root.yaw += pet.yaw;
@@ -184,5 +235,5 @@
     return { left, top, size, state: pet.state };
   }
 
-  window.PawPetWorld = { renderPet, reset: () => pets.clear() };
+  window.PawPetWorld = { renderPet, forget: (id) => pets.delete(id), reset: () => pets.clear() };
 })();

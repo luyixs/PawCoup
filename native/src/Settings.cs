@@ -39,7 +39,51 @@ sealed partial class PawCoupApp {
             return ParseHotkey(Option("petHotkey","3,80"),out mods,out vk)?(mods&15)+","+vk:"3,80";
         }
     }
-    bool listing;
+    bool listing,watchPets;
+    long nextRoster;
+    List<PetSlot> roster=new List<PetSlot>();
+    void ReadRoster(){
+        foreach(string item in Option("pets","").Split('|')){
+            var fields=item.Split(',');
+            int id;
+            if(fields.Length!=3||!int.TryParse(fields[0],out id)||id<1||id>4||
+               roster.Any(s=>s.Id==id)||!allCoats.Contains(fields[1])||
+               (fields[2]!="0"&&fields[2]!="1"))continue;
+            roster.Add(new PetSlot(id,fields[1],fields[2]=="1"));
+        }
+        if(roster.Count==0)roster.Add(new PetSlot(1,coat,true));
+    }
+    void SendRoster(){
+        var rows=new List<string>();
+        foreach(var slot in roster){
+            var p=world==null?null:world.FindPet(slot.Id);
+            string status=p==null?"off":(!PetsVisible||SessionPaused||muted)?"hidden":p.State;
+            rows.Add(slot+","+(p==null?0:(int)p.X)+","+(p==null?0:(int)p.Y)+","+status);
+        }
+        Post("petRoster "+string.Join("|",rows));
+    }
+    void ChangeRoster(string op,int id,string value){
+        var next=new List<PetSlot>(roster);
+        int index=next.FindIndex(s=>s.Id==id);
+        if(op=="petAdd"){
+            if(!allCoats.Contains(value)||next.Count>=4)return;
+            int free=Enumerable.Range(1,4).First(n=>next.All(s=>s.Id!=n));
+            next.Add(new PetSlot(free,value,true));
+        }else if(index<0)return;
+        else if(op=="petRemove"&&next.Count>1)next.RemoveAt(index);
+        else if(op=="petCoat"&&allCoats.Contains(value))next[index]=new PetSlot(id,value,next[index].Perch);
+        else if(op=="petPerch"&&(value=="1"||value=="0"))next[index]=new PetSlot(id,next[index].Coat,value=="1");
+        else if(op=="petEdit"){Post("petAtelier "+next[index].Coat);return;}
+        else return;
+        options["pets"]=string.Join("|",next);
+        try{SaveOptions();}
+        catch(Exception ex){Post("settingNote 阵容未保存 · "+ex.Message);SendRoster();return;}
+        roster=next;
+        if(drawingPet!=null&&drawingPet.Id==id){drawingPet=null;waiting=false;}
+        if(world!=null)world.Reconcile(roster);
+        if(op=="petRemove"||op=="petCoat")Post("forgetPet "+id);
+        SendRoster();
+    }
 
     string Option(string key,string fallback){return options.Get(key,fallback);}
     void ReadSettings(){
@@ -133,6 +177,7 @@ sealed partial class PawCoupApp {
         world.Perch=PerchEnabled;
     }
     void SendPetSettings(){
+        SendRoster();
         Post("petSettings "+PetKey+" "+(PerchEnabled?1:0)+" "+PetPercent+" "+(PetsVisible?1:0));
         if(enabled&&WithPets&&!petKeyRegistered)
             Post("settingNote 桌宠隐显热键已被占用，请另选组合键。");
@@ -223,6 +268,18 @@ sealed partial class PawCoupApp {
                     Post("deny "+EncodeList(deny));return true;
                 case "petHotkey":case "perchEnabled":case "petScale":case "petVisible":
                     if(p.Length==2)SavePetSetting(p[0],p[1]);
+                    return true;
+                case "watchPets":watchPets=p.Length==2&&p[1]=="1";if(watchPets)SendRoster();return true;
+                case "petAdd":if(p.Length==2)ChangeRoster(p[0],0,p[1]);return true;
+                case "petRemove":case "petCoat":case "petPerch":case "petEdit":
+                    int instance;
+                    if(p.Length>=2&&int.TryParse(p[1],out instance))ChangeRoster(p[0],instance,p.Length==3?p[2]:"");
+                    return true;
+                case "recallPrimary":
+                    if(world!=null){
+                        if(!PetsVisible)TogglePets();
+                        world.Recall(Screen.PrimaryScreen.WorkingArea);
+                    }
                     return true;
                 case "recallPets":RecallPets();return true;
                 case "listProcesses":ListProcesses();return true;
@@ -422,7 +479,8 @@ sealed partial class PawCoupApp {
     void SwitchCoat(string id){
         if(!ready||!labels.ContainsKey(id))return;
         EvaluateGrowth(enabled&&!muted&&!SessionPaused);
-        coat=id;if(world!=null)world.Primary.Coat=id;
+        coat=id;
+        if(!WithCursor&&roster.Count>0)ChangeRoster("petCoat",roster[0].Id,id);
         stats["seen_"+coat]=1;
         state=action="";sleepSinceMs=0;
         // Drop a late frame from the old animal before accounting activity for the new one.
