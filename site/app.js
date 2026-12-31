@@ -116,6 +116,27 @@
   };
   syncVolume();
 
+  // Only real playground interactions count. Preview buttons and
+  // autonomous performances share the clips but never earn a check.
+  const discoveries = [...$('discovery').querySelectorAll('[data-find]')];
+  const found = new Set(read('discovery', '').split(',').filter((key) =>
+    discoveries.some((li) => li.dataset.find === key)));
+  function showDiscovery() {
+    for (const item of discoveries) {
+      const done = found.has(item.dataset.find);
+      item.classList.toggle('done', done);
+      item.setAttribute('aria-label', (done ? '已完成，' : '待探索，') + item.textContent);
+    }
+    $('discovered').textContent = found.size + ' / ' + discoveries.length;
+  }
+  function discover(key) {
+    if (route !== 'play' || found.has(key)) return;
+    found.add(key);
+    store('discovery', [...found].join(','));
+    showDiscovery();
+  }
+  showDiscovery();
+
   // Live input and demo icons.
   const moves = [
     ['move', '移动', 'walk', 0.29],
@@ -242,12 +263,21 @@
     }
     highlighted = active;
   }
+  $('discovery').ontoggle = () => {
+    if (route !== 'play' || !controller) return;
+    // Keep the scene and progress in place as the row changes height.
+    W = field.clientWidth;
+    H = field.clientHeight;
+    controller.setBounds(W, H);
+    for (const el of $('files').children) place(el, el.offsetLeft, el.offsetTop);
+  };
   function resetField() {
     W = field.clientWidth;
     H = field.clientHeight;
     liveScale = clamp(Math.min(H / 250, W / 335), 0.8, 1.32);
     controller = PawController.create({ x: W * 0.5, y: H * 0.57, scale: liveScale });
     controller.setBounds(W, H);
+    controller.on('gesture', discover);
     controller.on('hit', (e) => {
       sound('hit');
       hits.push({ x: e.x, y: e.y, at: performance.now() });
@@ -398,6 +428,7 @@
       stopDrag();
       lastClick = null;
       controller.trigger('affection');
+      discover('hold');
     }
     const c = controller.update(dt, now);
     if (input) {
@@ -532,6 +563,7 @@
       ball.vx = -W * 0.21;
       ball.vy = -H * 0.28;
       controller.trigger('reaction');
+      discover('ball');
     }
   };
   field.onpointercancel = field.onlostpointercapture = stopDrag;
@@ -543,6 +575,7 @@
       e.preventDefault();
       const p = follow(e);
       controller.scroll(e.deltaX, e.deltaY * (e.deltaMode === 1 ? 16 : 1), p.t);
+      if (!drag?.moving && (e.deltaX || e.deltaY) && controller.state === 'roll') discover('roll');
     },
     { passive: false },
   );
@@ -1012,7 +1045,13 @@
   }
   const currentPet = () => route === 'expressions' ? album.animal : rig.animal;
   $('customize').onclick = PawCustomize.mount($('atelier'), currentPet, (id, raw) => {
+    const prior = read('look.' + id, '');
     store('look.' + id, raw);
+    if (prior !== raw) {
+      const { colors, ratios, preset, outfit } = JSON.parse(raw);
+      const worn = ['head', 'face', 'neck'].some((slot) => outfit?.[slot] && outfit[slot] !== 'none');
+      if (worn || preset >= 0 || Object.keys(colors).length || Object.keys(ratios).length) discover('outfit');
+    }
     const icon = $('animals').querySelector('[data-coat="' + id + '"] canvas');
     drawPetIcon(icon, id);
     if (route === 'expressions') album.layout();

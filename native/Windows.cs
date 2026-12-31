@@ -191,23 +191,43 @@ static class Win {
         if((flags&0x100)!=0)edges|=EdgeX2;
         if((flags&0xc00)!=0)wheel=Math.Max(-1800,Math.Min(1800,wheel+*(short*)(ptr+30)));
     }
-    public static IntPtr Marker(bool exact) {
+    static void DrawPaw(Graphics g){
+        // A light keyline keeps the four toes visible over either theme.
+        // The contrasting dot in the central pad is the exact hotspot.
+        var toes=new[]{new Rectangle(2,6,4,5),new Rectangle(6,2,4,6),
+            new Rectangle(11,2,4,6),new Rectangle(15,6,4,5)};
+        using(var pad=new System.Drawing.Drawing2D.GraphicsPath())
+        using(var edge=new Pen(Color.White,2.5f)){
+            pad.AddBezier(5,15,5,12,8,9,10,9);
+            pad.AddBezier(10,9,13,9,16,12,16,15);
+            pad.AddBezier(16,15,16,19,12,17,10,17);
+            pad.AddBezier(10,17,8,17,5,19,5,15);
+            pad.CloseFigure();
+            g.DrawPath(edge,pad);
+            foreach(var toe in toes)g.DrawEllipse(edge,toe);
+            g.FillPath(Brushes.Black,pad);
+            foreach(var toe in toes)g.FillEllipse(Brushes.Black,toe);
+            g.FillEllipse(Brushes.White,9,12,3,3);
+        }
+    }
+    public static IntPtr Marker(bool exact,bool paw=false) {
         using(var bitmap=new Bitmap(32,32,PixelFormat.Format32bppArgb)) {
             using(var g=Graphics.FromImage(bitmap)) {
                 if(exact){
                     g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.FillEllipse(Brushes.White,0,0,6,6);g.FillEllipse(Brushes.Black,1,1,4,4);
+                    if(paw)DrawPaw(g);
+                    else {g.FillEllipse(Brushes.White,0,0,6,6);g.FillEllipse(Brushes.Black,1,1,4,4);}
                 } else bitmap.SetPixel(3,3,Color.FromArgb(3,30,30,30));
             }
             var icon=bitmap.GetHicon();IconInfo i;
             try {if(!GetIconInfo(icon,out i))return IntPtr.Zero;}finally{DestroyIcon(icon);}
-            i.icon=0;i.x=3;i.y=3;
+            i.icon=0;i.x=exact&&paw?10:3;i.y=exact&&paw?13:3;
             try{return CreateIconIndirect(ref i);}finally{DeleteObject(i.mask);DeleteObject(i.color);}
         }
     }
-    public static bool Install(bool exact) {
+    public static bool Install(bool exact,bool paw) {
         foreach(uint role in Roles){
-            IntPtr h=Marker(exact);
+            IntPtr h=Marker(exact,paw);
             if(h==IntPtr.Zero)return false;
             // SetSystemCursor takes ownership of the new handle. Guard.Run restores even a partial install.
             if(!SetSystemCursor(h,role))return false;
@@ -226,18 +246,27 @@ static class Win {
 // This helper owns the reversible system change. It never changes the registry cursor scheme.
 sealed class Guard : IDisposable {
     readonly string key="Local\\PawCoup-"+Guid.NewGuid().ToString("N");
-    readonly EventWaitHandle stop, ready, beat;
+    readonly EventWaitHandle stop, ready, beat, pawMode, styleChanged;
     Process child;
     readonly bool test;
     public Guard(bool dry){
         test=dry;
         stop=new EventWaitHandle(false,EventResetMode.ManualReset,key+"end");
-        ready=new EventWaitHandle(false,EventResetMode.ManualReset,key+"ok");
+        ready=new EventWaitHandle(false,EventResetMode.AutoReset,key+"ok");
+        pawMode=new EventWaitHandle(false,EventResetMode.ManualReset,key+"paw");
+        styleChanged=new EventWaitHandle(false,EventResetMode.AutoReset,key+"style");
         beat=new EventWaitHandle(false,EventResetMode.AutoReset,key+"live");
     }
     Task starting;
     bool announced;
-    public void Start(bool exact){
+    public void SetStyle(bool paw){
+        // The state and notification are separate so repeated edits can
+        // coalesce without losing the last selection during startup.
+        if(paw)pawMode.Set();else pawMode.Reset();
+        styleChanged.Set();
+    }
+    public void Start(bool exact,bool paw){
+        if(paw)pawMode.Set();
         if(test)StartChild(exact);
         else starting=Task.Run(()=>StartChild(exact));
     }
@@ -259,7 +288,7 @@ sealed class Guard : IDisposable {
         }
         if(child==null||child.HasExited)throw new Exception("光标保护已结束，请重新启用。");
         beat.Set();
-        if(announced)return false;
+        if(announced)return ready.WaitOne(0);
         announced=true;return true;
     }
     public void Cancel(){stop.Set();}
@@ -276,7 +305,7 @@ sealed class Guard : IDisposable {
             }
         }finally{
             if(child!=null)child.Dispose();
-            stop.Dispose();ready.Dispose();beat.Dispose();
+            stop.Dispose();ready.Dispose();beat.Dispose();pawMode.Dispose();styleChanged.Dispose();
         }
     }
     public static int Run(string[] args){
@@ -285,18 +314,26 @@ sealed class Guard : IDisposable {
             using(var parent=Process.GetProcessById(int.Parse(args[1])))
             using(var end=EventWaitHandle.OpenExisting(args[2]+"end"))
             using(var started=EventWaitHandle.OpenExisting(args[2]+"ok"))
+            using(var paw=EventWaitHandle.OpenExisting(args[2]+"paw"))
+            using(var changed=EventWaitHandle.OpenExisting(args[2]+"style"))
             using(var pulse=EventWaitHandle.OpenExisting(args[2]+"live")){
                 var handle=parent.Handle;
                 if(end.WaitOne(0)||parent.HasExited)return 1;
                 modified=args[3]!="test";
-                if(modified&&!Win.Install(args[3]=="dot"))return 2;
+                bool exact=args[3]=="dot";
+                if(modified&&!Win.Install(exact,paw.WaitOne(0)))return 2;
                 if(end.WaitOne(0)||parent.HasExited)return 1;
                 started.Set();
                 var elapsed=Stopwatch.StartNew();
+                var signals=new WaitHandle[]{end,pulse,changed};
                 while(!parent.HasExited && elapsed.ElapsedMilliseconds<3500){
-                    int reason=WaitHandle.WaitAny(new[]{end,pulse},200);
+                    int reason=WaitHandle.WaitAny(signals,200);
                     if(reason==0)break;
                     if(reason==1)elapsed.Restart();
+                    if(reason==2&&modified&&exact){
+                        if(!Win.Install(true,paw.WaitOne(0)))return 2;
+                        started.Set();
+                    }
                 }
                 ok=true;
             }

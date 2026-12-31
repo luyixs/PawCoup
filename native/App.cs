@@ -326,9 +326,9 @@ sealed partial class PawCoupApp : Form {
     void Sync(){
         if(!ready||closing)return;
         core.PostWebMessageAsJson(string.Format(CultureInfo.InvariantCulture,
-            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5},\"idleStyle\":\"{6}\",\"deterministic\":{7}}}",
+            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5},\"idleStyle\":\"{6}\",\"deterministic\":{7},\"pointStyle\":\"{8}\"}}",
             coat,scale,point?"true":"false",volume,enabled?"true":"false",(!check&&Startup)?"true":"false",
-            IdleStyle,check?"true":"false"));
+            IdleStyle,check?"true":"false",PointStyle));
         if(toggle!=null)toggle.Text=enabled?"恢复系统光标":"启用系统光标";
     }
     void MessageFromPage(string text){
@@ -593,7 +593,7 @@ sealed partial class PawCoupApp : Form {
         layer.Present(shared.Buffer,n,at);
         if(p[5]=="badge")return; // No guard install, pose accounting or recording for badge-only frames.
         if(guard==null){
-            guard=new Guard(check);guard.Start(point);
+            guard=new Guard(check);guard.Start(point,PointStyle=="paw");
             Lookup();ack=time.ElapsedMilliseconds;
         }
         if(!check&&p[5]!=state&&!muted){state=p[5];observed.Add(state);Bump("pose_"+state);}

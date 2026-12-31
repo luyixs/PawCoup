@@ -116,6 +116,8 @@
     $('scale').value = msg.scale;
     $('volume').value = msg.volume;
     $('point').checked = msg.point;
+    $('pointStyle').value = msg.pointStyle;
+    $('pointStyle').disabled = !msg.point;
     $('idleStyle').value = msg.idleStyle;
     controller?.setIdleStyle(msg.idleStyle);
     $('startup').checked = msg.startup;
@@ -168,7 +170,7 @@
   for (const field of ['point', 'startup'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
-  $('idleStyle').onchange = () => send('idleStyle ' + $('idleStyle').value);
+  for (const field of ['idleStyle', 'pointStyle']) $(field).onchange = () => send(field + ' ' + $(field).value);
   $('power').onclick = () => {
     $('power').disabled = true;
     send(active ? 'off' : 'on');

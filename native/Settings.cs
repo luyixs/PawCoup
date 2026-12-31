@@ -11,6 +11,7 @@ sealed partial class PawCoupApp {
     readonly AppConfig options=new AppConfig(optionsPath);
     string configWarning;
     static readonly string[] idleStyles={"calm","normal","lively"};
+    string PointStyle {get{return Option("pointStyle","dot")=="paw"?"paw":"dot";}}
     string IdleStyle {
         get {
             string value=Option("idleStyle","normal");
@@ -165,6 +166,14 @@ sealed partial class PawCoupApp {
                     autoProfileRules=nextRules;autoProfileEnabled=p[1]=="1";
                     if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
                     lastProcess=null;denyStamp=-501;SendProfiles();break;
+                case "pointStyle":
+                    if(p.Length!=2||(p[1]!="dot"&&p[1]!="paw"))return true;
+                    options["pointStyle"]=p[1];
+                    try{
+                        SaveOptions();
+                        if(enabled&&point&&guard!=null)guard.SetStyle(PointStyle=="paw");
+                    }finally{Sync();}
+                    break;
                 case "idleStyle":
                     if(p.Length!=2||!idleStyles.Contains(p[1]))return true;
                     options["idleStyle"]=p[1];
