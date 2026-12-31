@@ -4,7 +4,7 @@ const { chromium } = require('playwright-core'),
   fs = require('node:fs'),
   path = require('node:path');
 process.chdir(__dirname);
-const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig', 'duck', 'chick'];
+const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig', 'duck', 'chick', 'capybara'];
 (async () => {
   fs.mkdirSync('checks', { recursive: true });
   const b = await chromium.launch({
@@ -145,7 +145,7 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
     await click('#square');
     await goto('Expressions.html');
     await p.locator('#view-expressions').waitFor();
-    assert.equal(await p.locator('#album-cast button').count(), 9);
+    assert.equal(await p.locator('#album-cast button').count(), ids.length);
     await p.emulateMedia({ reducedMotion: 'reduce' });
     for (const mode of ['sit', 'signature', 'affection', 'reaction']) {
       await click('#album-tabs [data-series=' + mode + ']');
@@ -355,7 +355,7 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
         for (let j = 0; j < 4; j++) ctrl.pointerMove(j % 2 ? 0 : dx, 0, (j + 1) * dt);
         requireTest(ctrl.state === action, 'shake ' + action);
       }
-      const ctrl = PawController.create();
+      const ctrl = PawController.create({ deterministic: true });
       for (let j = 0; j < 300; j++) ctrl.update(1 / 60);
       requireTest(ctrl.state === 'sleep', 'sleep');
       ctrl.pointerMove(20, 1, 5100);
@@ -458,16 +458,16 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
       return { samples, error, aspect, padded, grounded, peakLift };
     }, ids);
     console.log('Roll and ground contact', contact);
-    assert.equal(contact.samples, 9 * 48);
-    assert.equal(contact.grounded, 4950);
+    assert.equal(contact.samples, ids.length * 48);
+    assert.equal(contact.grounded, ids.length * 550);
     assert(contact.peakLift.rabbit > 13 && contact.peakLift.chick > 15, 'lift lost in airborne poses');
     assert(contact.error < 1e-5, 'folded roll above or below ground');
     assert(contact.aspect < 1.35, 'extended silhouette in folded pose');
     assert(contact.padded > 1, 'clipped roll');
     assert.deepEqual(errs, []);
-    assert.deepEqual(geometry, { projected: 39600, rendered: 1296 });
+    assert.deepEqual(geometry, { projected: ids.length * 4400, rendered: ids.length * 144 });
     console.log(
-      'PASS 9 animals, all entry pages, player, demo controls, pointer inputs, gestures, offline and mobile.',
+      `PASS ${ids.length} animals, all entry pages, player, demo controls, pointer inputs, gestures, offline and mobile.`,
       geometry,
     );
   } finally {

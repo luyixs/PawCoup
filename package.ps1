@@ -7,8 +7,8 @@ $destination=[IO.Directory]::CreateDirectory($OutputDirectory).FullName
 # Keep the release manifests explicit. Do not collect user profiles, local captures or backups.
 $website=@(
   '.nojekyll','index.html','Play.html','Sprite sheet.html','Mechanism.html','Square.html','Hamster.html','Expressions.html',
-  'site/index.html','site/app.js','site/style.css','site/rig.js','site/motion.js','site/album.js','site/stickers.js',
-  'site/forms.js','site/pixels.js','site/structure.js','site/sculpt.js','site/paint.js',
+  'site/index.html','site/app.js','site/style.css','site/atelier.css','site/rig.js','site/motion.js','site/album.js','site/stickers.js',
+  'site/forms.js','site/customize.js','site/accessories.js','site/pixels.js','site/structure.js','site/sculpt.js','site/paint.js',
   'site/fonts/Figtree-OFL.txt','site/fonts/figtree.css',
   'site/fonts/_Xms-HUzqDCFdgfMm4q9DbZs.woff2','site/fonts/_Xms-HUzqDCFdgfMm4S9DQ.woff2'
 )
@@ -25,7 +25,7 @@ $source=$shared+@(
   'art/PawCoup.blend','art/PawCoup.png','art/Expressions.blend','art/Expressions.png','art/Affection.blend','art/Affection.png',
   'art/README.md','art/studio/capture.cjs','art/studio/compile.cjs','art/studio/forms.py','art/studio/export_guides.py',
   'art/studio/make_blend.py','art/studio/surface.py','art/studio/verify.py','art/studio/skin.ts',
-  'native/App.cs','native/Windows.cs','native/Gif.cs','native/paw.ico',
+  'native/App.cs','native/Windows.cs','native/Gif.cs','native/Settings.cs','native/Config.cs','native/Growth.cs','native/paw.ico',
   'checks/DesktopTest.cs','checks/SwitchProbe.cs','checks/GifTest.cs',
   'checks/sheet.png','checks/bones.png','checks/angles.png','checks/cast.png','checks/motion.png','checks/panel.png',
   'checks/continuity.cjs','checks/silhouettes.cjs','checks/acting.cjs','checks/cursors.cjs',
@@ -35,7 +35,7 @@ $source=$shared+@(
   'checks/actual-size.png','checks/album.png','checks/affection-album.png','checks/outline.png','checks/portraits.png',
   'checks/affection.png','checks/affection.gif','checks/affection.mp4','checks/expressions.png','checks/expressions.gif',
   'checks/expressions.mp4','checks/flow.mp4','checks/reel.mp4','checks/workshop.mp4','checks/workshop-acts.mp4','checks/workshop-love.mp4',
-  'docs/behavior.md','docs/animals.gif'
+  'docs/behavior.md','docs/animals.gif','docs/ADDING_ANIMAL.md'
 )
 $portable=$shared+@('PawCoup.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')
 function Write-PawPackage([string]$Label,[string[]]$Files) {

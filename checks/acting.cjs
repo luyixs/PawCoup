@@ -29,6 +29,7 @@ const inkEyes = {
   pig: [0.437, 4.24],
   duck: [0.435, 4.32],
   chick: [0.442, 4.33],
+  capybara: [0.465, 3.16],
 };
 const cast = Object.keys(inkEyes);
 assert.deepEqual(Object.keys(rig.ANIMALS), cast);
@@ -75,7 +76,7 @@ for (const id of cast) {
     close(separation, spacing * a.head[0], id + ' spacing');
     for (const eye of eyes) {
       close(len(eye.x), rad, id + ' width');
-      close(len(eye.y), rad * 1.14, id + ' height');
+      close(len(eye.y), rad * (id === 'capybara' ? 0.8 : 1.14), id + ' height');
       close(len(eye.z), 2.51, id + ' depth');
       assert.equal(eye.color, id === 'panda' ? 0x14111b : 0x2c1b25, id + ' iris');
     }
@@ -169,17 +170,17 @@ for (const id of cast) {
     assert.notEqual(controller.state, action);
   }
 }
-assert.equal(peaks.size, 9);
-assert.equal(fingerprints.size, 9);
-assert.equal(calls.size, 9);
+assert.equal(peaks.size, cast.length);
+assert.equal(fingerprints.size, cast.length);
+assert.equal(calls.size, cast.length);
 assert(contacts.phone > 240 && contacts.heart > 200 && contacts.seed > 170 && contacts.ear > 72);
 const warm = (id) => clips.affection.pose(PawStickers.pick(id, 'affection').time, id);
-const signals = ['invite', 'highFive', 'gift', 'loveEars', 'offer', 'leap', 'coy', 'kiss', 'tuck'];
+const signals = ['invite', 'highFive', 'gift', 'loveEars', 'offer', 'leap', 'coy', 'kiss', 'tuck', 'coy'];
 for (const [i, id] of cast.entries()) {
   const p = warm(id);
   assert(p[signals[i]] > 0.95, id + ' warm gesture');
   assert(
-    signals.every((field, n) => n === i || !p[field]),
+    signals.every((field) => field === signals[i] || !p[field]),
     id + ' unexpected gesture',
   );
 }
@@ -197,6 +198,6 @@ assert(onBeat('chick').pinch > 0.32 && onBeat('chick').flap > 0.96 && react('chi
 console.log(
   'PASS',
   portraits,
-  'neutral portraits, 9 reactions, 9 greetings, 9 voices, 18 recoveries. Contact samples',
+  `neutral portraits, ${cast.length} reactions, ${cast.length} greetings, ${cast.length} voices, ${cast.length * 2} recoveries. Contact samples`,
   contacts,
 );

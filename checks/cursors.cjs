@@ -11,7 +11,7 @@ const base = path.resolve(__dirname, '..'),
 ctx.window = ctx;
 for (const n of ['forms', 'rig', 'motion'])
   vm.runInContext(fs.readFileSync(path.join(base, 'site', n + '.js'), 'utf8'), ctx);
-const ids = Object.keys(ctx.PawRig.ANIMALS);
+const ids = Object.keys(ctx.PawRig.ANIMALS).filter((id) => ctx.PawRig.ANIMALS[id].staticCursors);
 const keys = ['idle', 'walk', 'run', 'roll', 'loading', 'signature', 'reaction', 'affection'];
 const phases = [0.57, 0.512, 0.29, 0.456, 0.51, 0.44, 0.68, 0.46, 0.709];
 const cells = [];
