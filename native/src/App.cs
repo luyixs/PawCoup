@@ -455,6 +455,30 @@ sealed partial class PawCoupApp : Form {
             .Replace("{{DESKTOP_PET}}",Script("site\\engine","desktop-pet.js"))
             .Replace("{{RENDERER}}",Script("native\\ui","renderer.js"));
     }
+    bool exporting;
+    async void ExportLook(string id,string encoded){
+        if(exporting||!allCoats.Contains(id)||encoded.Length>24576)return;
+        exporting=true;
+        try{
+            // The embedded workshop serializes the same validated data as
+            // the offline page. Only the user may choose an output path.
+            string json=Uri.UnescapeDataString(encoded);
+            if(Encoding.UTF8.GetByteCount(json)>8192||!json.StartsWith("{")||!json.EndsWith("}"))
+                throw new InvalidDataException("外观包无效或超过 8 KiB。");
+            using(var save=new SaveFileDialog{
+                Title="导出伙伴外观",DefaultExt="pawcoup.json",AddExtension=true,
+                Filter="PawCoup 外观包 (*.pawcoup.json)|*.pawcoup.json",
+                FileName=id+".pawcoup.json",OverwritePrompt=true,RestoreDirectory=true}){
+                if(save.ShowDialog(this)!=DialogResult.OK||closing)return;
+                string path=save.FileName;
+                if(!path.EndsWith(".pawcoup.json",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("请使用 .pawcoup.json 文件名。");
+                await Task.Run(()=>File.WriteAllText(path,json,new UTF8Encoding(false)));
+                Post("note 外观包已导出。");
+            }
+        }catch(Exception ex){Post("note 外观包未保存 · "+ex.Message);}
+        finally{exporting=false;}
+    }
     async Task LoadRenderer(){
         string html=Content();
         var options=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
@@ -540,6 +564,10 @@ sealed partial class PawCoupApp : Form {
         }
         if(p[0]=="reload"){LoadDeny();Post("note 已重载 "+deny.Length+" 条退避规则。");return;}
         if(p[0]=="invalidLook"){Post("note 外观配方无效，已使用默认外观。");return;}
+        if(p[0]=="exportLook"&&p.Length==3){
+            // Show modal UI only after the WebView2 callback has unwound.
+            BeginInvoke(new Action(()=>{if(!closing)ExportLook(p[1],p[2]);}));return;
+        }
         if(p[0]=="saveLook"){
             if(p.Length==4&&allCoats.Contains(p[1])&&p[2].Length<=24576&&p[2].IndexOfAny(new[]{'\r','\n'})<0){
                 if(Option("look."+p[1],"")==p[2])return;

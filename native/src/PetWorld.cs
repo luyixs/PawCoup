@@ -71,6 +71,7 @@ sealed class PetEntity {
     public string Notice="";
     public bool Chasing;
     public double AngleRoll;
+    public float Beat;
     public Point Down,Last,Hit;
     public double GrabX,GrabY,Arc,Angle,Peak,Start;
     public long Moved,PassAt,HoverAt,Cooldown,OrbitAt;
@@ -87,10 +88,10 @@ sealed class PetEntity {
         return string.Format(CultureInfo.InvariantCulture,
             "drawPet {{\"seq\":{0},\"id\":{1},\"coat\":\"{2}\",\"x\":{3:0.##},\"y\":{4:0.##},"+
             "\"vx\":{5:0.##},\"vy\":{6:0.##},\"scale\":{7:0.###},\"now\":{8},\"action\":\"{9}\",\"stamp\":{10},"+
-            "\"air\":{11},\"land\":{12},\"edge\":{13},\"hitX\":{14},\"hitY\":{15},\"drag\":{16},\"face\":{17},\"lead\":{18},\"space\":{19:0.##},\"angle\":{20:0.####},\"notice\":\"{21}\"}}",
+            "\"air\":{11},\"land\":{12},\"edge\":{13},\"hitX\":{14},\"hitY\":{15},\"drag\":{16},\"face\":{17},\"lead\":{18},\"space\":{19:0.##},\"angle\":{20:0.####},\"notice\":\"{21}\",\"beat\":{22:0.###} }}",
             seq,Id,Coat,X,Y,Vx,Vy,Scale,now,Action,Stamp,
             Initialized&&Support==null?"true":"false",now-Land<430?now-Land:-1,now<EdgeUntil?Edge:0,Hit.X,Hit.Y,Dragging?"true":"false",Face,Lead?"true":"false",Space,AngleRoll,
-            now<NoticeUntil?Notice:"");
+            now<NoticeUntil?Notice:"",Beat);
     }
 }
 
@@ -102,7 +103,22 @@ sealed class PetWorld : IDisposable {
     Surface[] surfaces=new Surface[0];
     long clock,last=-1;
     public double PetScale=1;
-    public bool Perch=true;
+    public bool Perch=true,MusicDance;
+    AudioMeter meter;
+    long remindUntil;
+    public void RestReminder(){remindUntil=clock+15000;}
+    void Cue(){
+        if(clock>=remindUntil)return;
+        foreach(var p in pets){
+            if(!Available(p)||p.NoticeUntil>clock)continue;
+            p.Vx=0;p.Think=clock+6400;p.Play("breakCue",clock,4000);
+            Notify(p,"休息一下，伸个懒腰吧",4000);
+            remindUntil=0;break;
+        }
+    }
+    void StopMusic(){
+        if(meter!=null){meter.Dispose();meter=null;}
+    }
     int turn;
     readonly Stopwatch inputTime=Stopwatch.StartNew();
     // The toy uses the same sprite transport, never a roster slot.
@@ -538,6 +554,7 @@ sealed class PetWorld : IDisposable {
         p.Until=clock+900;p.Vx=sign*164*p.Scale;
     }
     public void Pause(){
+        StopMusic();remindUntil=0;
         sampler.Paused=true;
         if(yarn!=null){Release(yarn,false);yarn.Layer.Hide();yarn.Due=0;}
         last=-1;
@@ -549,9 +566,14 @@ sealed class PetWorld : IDisposable {
         sampler.Paused=false;
         surfaces=sampler.Snapshot;
         if(surfaces.Length==0)return;
+        if(!MusicDance)StopMusic();
+        else if(meter==null)meter=new AudioMeter();
+        float beat=meter==null?0:meter.Beat;
+        Cue();
         var pointer=Cursor.Position;
         if(yarn!=null)BallStep(elapsed*.001,pointer);
         foreach(var p in pets){
+            p.Beat=beat;
             if(p.Action!=""&&clock>=p.Until){p.Face=0;p.Play("",clock,0);}
             if(p.Pressed){
                 // A non-activating window can lose capture across applications.

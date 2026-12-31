@@ -175,9 +175,11 @@ sealed partial class PawCoupApp {
         if(world==null)return;
         world.PetScale=PetPercent/100.0;
         world.Perch=PerchEnabled;
+        world.MusicDance=Option("musicDance","0")=="1";
     }
     bool FileFeed {get{return Option("fileFeed","0")=="1";}}
     void SendPetTools(){
+        Post("musicDance "+(Option("musicDance","0")=="1"?"1":"0"));
         Post("petTools "+(FileFeed?1:0)+" "+(world!=null&&world.HasYarn?1:0));
     }
     void SendPetSettings(){
@@ -273,6 +275,12 @@ sealed partial class PawCoupApp {
                     Post("deny "+EncodeList(deny));return true;
                 case "petHotkey":case "perchEnabled":case "petScale":case "petVisible":
                     if(p.Length==2)SavePetSetting(p[0],p[1]);
+                    return true;
+                case "musicDance":
+                    if(p.Length==2&&(p[1]=="1"||p[1]=="0")){
+                        options["musicDance"]=p[1];
+                        try{SaveOptions();ApplyPetSettings();}finally{SendPetTools();}
+                    }
                     return true;
                 case "fileFeed":
                     if((p.Length==2&&p[1]=="0")||(p.Length==3&&p[1]=="1"&&p[2]=="confirmed")){
@@ -635,7 +643,7 @@ sealed partial class PawCoupApp {
     }
     void TickBreak(long now,long delta){
         if(breakMinutes==0)return;
-        if(state!="sleep")sleepSinceMs=0;
+        if(state!="sleep"||CanPlay)sleepSinceMs=0;
         else if(sleepSinceMs==0)sleepSinceMs=now;
         else if(now-sleepSinceMs>=300000){
             if(breakElapsedMs>0)ResetBreak(false);
@@ -644,8 +652,11 @@ sealed partial class PawCoupApp {
         breakElapsedMs+=delta;
         if(breakElapsedMs>=breakMinutes*60000L){
             if(!skipBreak&&now>=breakCooldown){
-                if(action.Length==0)action="stretch";
-                Post("badge 4000 伸个懒腰吧");
+                if(CanPlay)world.RestReminder();
+                else if(WithCursor){
+                    if(action.Length==0)action="stretch";
+                    Post("badge 4000 伸个懒腰吧");
+                }
                 breakCooldown=now+4000;
             }
             ResetBreak(false);

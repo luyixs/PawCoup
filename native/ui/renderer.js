@@ -77,13 +77,24 @@
     unsavedLooks.clear();
   }
   let atelierCoat;
-  const openFitting = PawCustomize.mount($('atelier'), () => atelierCoat, (id, raw, discrete) => {
+  function saveAppearance(id, raw, discrete) {
     invalidateIcon(id);
     unsavedLooks.set(id, raw);
     clearTimeout(lookTimer);
     if (discrete) flushLooks();
     else lookTimer = setTimeout(flushLooks, 160);
-  });
+  }
+  function exportPack(id, raw) {
+    send('exportLook ' + id + ' ' + encodeURIComponent(raw));
+  }
+  function showNotice(text) {
+    clearTimeout(noteTimer);
+    $('hint').textContent = text;
+    $('hint').hidden = false;
+    noteTimer = setTimeout(() => { $('hint').hidden = true; }, 4500);
+  }
+  const openFitting = PawCustomize.mount($('atelier'), () => atelierCoat, saveAppearance, exportPack);
+  PawCustomize.bindPacks(document, $('consolePacks'), () => config.coat, saveAppearance, showNotice, exportPack);
   function openAtelier(id) {
     if (!ids.includes(id)) return;
     if ($('atelier').open) {
@@ -204,7 +215,7 @@
   $('statsBtn').onclick = () => send('stats');
   $('gestBtn').onclick = () => openSettings('mapping');
   $('petSettingsBtn').onclick = () => openSettings('desktopPets');
-  for (const field of ['perchEnabled', 'petVisible'])
+  for (const field of ['perchEnabled', 'petVisible', 'musicDance'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   $('petScale').oninput = () => { $('petPercent').textContent = $('petScale').value + '%'; };
   $('petScale').onchange = () => send('petScale ' + $('petScale').value);
@@ -253,7 +264,7 @@
   }
   const petLabels = {
     off: '未启用', hidden: '已隐藏', greet: '打招呼', play: '嬉戏', napTogether: '一起打盹',
-    air: '腾空', drag: '拎起', stroke: '被轻抚', snack: '吃零食', dance: '律动',
+    air: '腾空', breakCue: '提醒休息', drag: '拎起', stroke: '被轻抚', snack: '吃零食', dance: '律动',
   };
   function updateRoster(payload) {
     // Update only the live text on a position tick. Keep keyboard focus and
@@ -537,6 +548,7 @@
       } else if (data === 'resetPets') PawPetWorld.reset();
       else if (data.startsWith('forgetPet ')) PawPetWorld.forget(Number(data.slice(10)));
       else if (data.startsWith('petRoster ')) updateRoster(data.slice(10));
+      else if (data.startsWith('musicDance ')) $('musicDance').checked = data.split(' ')[1] === '1';
       else if (data.startsWith('petTools ')) {
         const [, feed, ball] = data.split(' ');
         $('fileFeed').checked = feed === '1';
@@ -567,14 +579,8 @@
       } else if (data === 'hide') reset();
       else if (data === 'tray') shown = false;
       else if (data === 'show') shown = true;
-      else if (data.startsWith('note ')) {
-        clearTimeout(noteTimer);
-        $('hint').textContent = data.slice(5);
-        $('hint').hidden = false;
-        noteTimer = setTimeout(() => {
-          $('hint').hidden = true;
-        }, 4500);
-      } else if (data === 'hotkeyConflict') {
+      else if (data.startsWith('note ')) showNotice(data.slice(5));
+      else if (data === 'hotkeyConflict') {
         openSettings('shortcut');
         $('settingNote').textContent = '恢复热键不可用，系统光标未更改。请换键保存后重新启用。';
       } else if (data.startsWith('profileSaved ')) {

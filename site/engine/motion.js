@@ -1075,8 +1075,29 @@
       },
       pose: (t, id) => pose(name, t, id),
     };
+  // Additive motion only. The caller owns eligibility and the envelope,
+  // so saved clips and the cursor never acquire a second animation clock.
+  function dance(p, id, beat, phase) {
+    p.beat = limit(beat);
+    const power = p.beat;
+    const sway = power * sin(phase);
+    p.nod -= 3.1 * power;
+    p.bob -= 1.09 * power;
+    p.tilt += 0.19 * sway;
+    p.slide += 2.67 * sway;
+    p.ear += 0.34 * power;
+    p.tail += 0.41 * sway;
+    p.wagX = lerp(p.wagX, sin(2 * phase), 0.66 * power);
+    p.wagY = lerp(p.wagY, cos(2 * phase), 0.66 * power);
+    if (id === 'duck' || id === 'chick') p.flap += 0.36 * power;
+    else {
+      p.liftL += 0.21 * max(0, -sway);
+      p.liftR += 0.21 * max(0, sway);
+    }
+  }
   window.PawClips = {
     clips,
+    dance,
     names: Object.keys(clips),
     mix: blend,
     rollTrack,

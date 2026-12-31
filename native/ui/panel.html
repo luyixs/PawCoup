@@ -39,6 +39,9 @@ h2{font-size:17px;margin:0;letter-spacing:.02em}.heading{margin-bottom:13px}
 #coats button:hover{background:white}
 #coats button[aria-pressed=true]{background:#fff3d6;box-shadow:inset 0 0 0 2px var(--gold);font-weight:700}
 #coats canvas{width:43px;height:43px;flex:none}
+#consolePacks{margin:-3px 0 10px}
+#consolePacks button{min-height:29px;font-size:12px;padding:3px 10px}
+#consolePacks small{flex:1;min-width:100px}
 .setting{font-size:13px;min-height:37px}
 .setting label{cursor:pointer}.setting label[for=scale],.setting label[for=volume]{min-width:49px}
 input[type=range]{flex:1;margin:0 7px}
@@ -161,6 +164,11 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
       <button id="customize" class="plain" aria-haspopup="dialog">外观工坊</button>
     </div></div>
     <div id="coats" role="group" aria-label="选择动物"></div>
+    <div class="pack-controls" id="consolePacks">
+      <button class="save-pack">导出外观包</button><button class="load-pack">导入外观包</button>
+      <input type="file" accept=".pawcoup.json" hidden>
+      <small>可直接拖入 .pawcoup.json</small>
+    </div>
     <div class="setting"><label for="scale" id="scaleLabel">光标大小</label><input type="range" min="45" max="150" step="5" value="100" id="scale"><output id="percent" for="scale">100%</output></div>
     <div class="setting"><label for="volume">音效</label><input type="range" min="0" max="100" step="5" value="0" id="volume"><output id="vol" for="volume">关闭</output></div>
     <div class="setting"><label for="point">显示精确点击点</label><input type="checkbox" class="toggle" id="point" checked></div>
@@ -203,6 +211,8 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
    <div class="pair"><label for="petScale">桌宠大小</label><input id="petScale" type="range" min="60" max="180" step="1" value="100">
      <output id="petPercent" for="petScale">100%</output></div>
    <div class="tools"><button id="recallPets">召回到当前屏幕任务栏</button></div>
+   <label class="pair">随音乐律动<input class="toggle" id="musicDance" type="checkbox" aria-describedby="danceHint"></label>
+   <p id="danceHint">仅在本机读取默认播放设备的音量峰值，无需麦克风。播放音乐时，让闲着的伙伴跟着点头。</p>
    <p>在独立桌宠或混合模式下，按住伙伴拖动，松手抛出。双击看招牌动作，右键打开伙伴菜单。</p>
    <div class="tools">
      <button id="yarn" disabled>放出毛线球</button>
@@ -278,7 +288,7 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
      <option value="60">60 分钟</option><option value="90">90 分钟</option>
    </select></label>
    <strong id="breakStatus"></strong>
-   <p>启用光标时累计，退避或锁屏时暂停。伙伴连续睡着 5 分钟后重新计时。跳过只会取消即将到来的这一次提醒。</p>
+   <p>启用光标或桌宠时累计，退避或锁屏时暂停。仅使用光标时，伙伴连续睡着 5 分钟后重新计时。跳过只会取消即将到来的这一次提醒。</p>
    <div class="tools"><button id="resetBreak">重新计时</button><button id="skipBreak">跳过本次</button></div>
  </div>
  <output id="settingNote" role="status"></output>

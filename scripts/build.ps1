@@ -11,7 +11,7 @@ try {
         if ($LASTEXITCODE) {throw "GifTest failed"}
         return
     }
-    & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe /win32icon:native\ui\paw.ico /out:PawCoup.exe /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll native\src\Windows.cs native\src\Gif.cs native\src\Settings.cs native\src\Config.cs native\src\Growth.cs native\src\WindowSurfaces.cs native\src\FileFeeder.cs native\src\PetWorld.cs native\src\App.cs
+    & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe /win32icon:native\ui\paw.ico /out:PawCoup.exe /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll native\src\Windows.cs native\src\Gif.cs native\src\Settings.cs native\src\Config.cs native\src\Growth.cs native\src\WindowSurfaces.cs native\src\AudioMeter.cs native\src\FileFeeder.cs native\src\PetWorld.cs native\src\App.cs
     if ($LASTEXITCODE) {throw "Compilation failed"}
     if($Check) {
         $process=Start-Process -FilePath "$root\PawCoup.exe" -ArgumentList '--check' -PassThru -WindowStyle Hidden

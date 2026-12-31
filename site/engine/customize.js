@@ -72,11 +72,20 @@
     refresh?.();
   }
   const base = (id) => ({ schemaVersion: 1, id, preset: -1, colors: {}, ratios: {} });
-  function parse(raw, id) {
+  function parse(raw, id, pack = false) {
     if (typeof raw !== 'string' || raw.length > 8192) throw Error('配方过长');
     const data = JSON.parse(raw);
     if (data?.schemaVersion !== 1 || data.id !== id || !Object.hasOwn(PawRig.ANIMALS, id))
       throw Error('配方版本或伙伴不匹配');
+    if (pack) {
+      const keys = ['schemaVersion', 'id', 'preset', 'colors', 'ratios', 'outfit'];
+      if (Object.keys(data).some((key) => !keys.includes(key)) || !Number.isInteger(data.preset))
+        throw Error('外观包字段无效');
+      const outfit = data.outfit;
+      if (!outfit || typeof outfit.holiday !== 'boolean' || Object.keys(outfit).some((key) =>
+        key !== 'holiday' && !Object.hasOwn(PawAccessories.slots, key)))
+        throw Error('外观包配饰字段无效');
+    }
     const result = base(id);
     for (const [name, table] of [['colors', channels], ['ratios', ratios]]) {
       const part = data[name];
@@ -134,7 +143,63 @@
     return recipes.has(id) ? resolveAnimal(id, animal) : animal;
   }
   const serialize = (id) => JSON.stringify(read(id));
-  function mount(dialog, current, changed) {
+  function downloadPack(id, raw) {
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+    link.href = url;
+    link.download = id + '.pawcoup.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  }
+  // Use the same schema and byte limit for the web workshop and the native console.
+  // The native host supplies its own save dialog so no blob navigation is needed.
+  function bindPacks(target, controls, current, applied, notice, save = downloadPack) {
+    const max = 8192;
+    const picker = controls.querySelector('input[type=file]');
+    const allowed = () => target === document ? !document.querySelector('dialog[open]') : target.open;
+    let generation = 0;
+    async function readFiles(files) {
+      const ticket = ++generation, id = current();
+      try {
+        if (files.length !== 1 || !files[0].name.toLowerCase().endsWith('.pawcoup.json'))
+          throw Error('请选择一个 .pawcoup.json 外观包');
+        const file = files[0];
+        if (!file.size || file.size > max) throw Error('外观包应为非空文件且不超过 8 KB');
+        const bytes = await file.arrayBuffer();
+        if (ticket !== generation || !allowed() || id !== current()) return;
+        if (bytes.byteLength > max) throw Error('外观包超过 8 KB');
+        const recipe = parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes), id, true);
+        const raw = JSON.stringify(recipe);
+        restore(id, raw);
+        applied(id, raw, true);
+        notice('已应用' + PawRig.ANIMALS[id].label + '的外观包');
+      } catch (error) {
+        if (ticket === generation && allowed() && id === current()) notice('未应用 · ' + error.message);
+      }
+    }
+    controls.querySelector('.save-pack').onclick = () => {
+      try {
+        const id = current();
+        const raw = JSON.stringify(parse(serialize(id), id));
+        if (new TextEncoder().encode(raw).length > max) throw Error('外观包超过 8 KB');
+        save(id, raw);
+      } catch (error) { notice('未导出 · ' + error.message); }
+    };
+    controls.querySelector('.load-pack').onclick = () => { picker.value = ''; picker.click(); };
+    picker.onchange = () => { if (picker.files.length) readFiles(picker.files); };
+    for (const event of ['dragover', 'drop']) {
+      target.addEventListener(event, (e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!allowed()) return;
+        if (event === 'dragover') e.dataTransfer.dropEffect = 'copy';
+        else readFiles(e.dataTransfer.files);
+      });
+    }
+    if (target !== document) target.addEventListener('close', () => { generation++; });
+  }
+  function mount(dialog, current, changed, savePack) {
     // All variable strings enter as values or text nodes, including imported recipes.
     dialog.innerHTML = `
       <div class="atelier-title"><strong></strong><form method="dialog"><button aria-label="关闭">×</button></form></div>
@@ -149,6 +214,11 @@
         </div>
         <div><div class="atelier-row themes"></div><div class="atelier-row palette"></div>
         <div class="ratios"></div><div class="extras"></div></div>
+      </div>
+      <div class="pack-controls">
+        <button class="save-pack">导出外观包</button><button class="load-pack">导入外观包</button>
+        <input type="file" accept=".pawcoup.json" hidden>
+        <small>可拖入同一伙伴的 .pawcoup.json 文件，最大 8 KB</small>
       </div>
       <div class="atelier-row"><button class="reset">还原默认</button><button class="export">导出配方</button>
       <button class="import">应用配方</button></div>
@@ -284,6 +354,11 @@
       try { apply(parse(area.value, id), true); }
       catch (err) { output.textContent = '未应用 · ' + err.message; }
     };
+    bindPacks(dialog, find('.pack-controls'), () => id, (coat, raw) => {
+      area.value = '';
+      populate();
+      changed(coat, raw, true);
+    }, (text) => { output.textContent = text; }, savePack);
     refresh = () => { if (dialog.open) populate(); };
     return () => {
       id = current();
@@ -295,5 +370,5 @@
       playback(!reduced.matches);
     };
   }
-  window.PawCustomize = { setAccess, available, presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, mount };
+  window.PawCustomize = { setAccess, available, presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, bindPacks, mount };
 })();

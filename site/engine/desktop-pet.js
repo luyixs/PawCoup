@@ -4,11 +4,13 @@
   const pets = new Map();
   const { min, max, sin, cos, atan2, exp, ceil, round } = Math;
   const clips = PawClips.clips;
+  let nextNote = 0;
 
   function companion({ id, coat, now }) {
     let pet = pets.get(id);
     if (!pet || pet.coat !== coat || now < pet.now) {
-      pet = { id, coat, now, yaw: -0.24, visible: null, from: null, restAt: now };
+      pet = { id, coat, now, yaw: -0.24, visible: null, from: null, restAt: now,
+        beat: 0, noteAt: -Infinity };
       pets.set(id, pet);
     }
     return pet;
@@ -107,6 +109,47 @@
     p.ear += 0.19 * chew;
   }
 
+  function breakCue(p, age) {
+    // Rise, lengthen the back, gather the paws and make one very small hop.
+    const reach = ease((age - 0.38) / 0.72) * ease((2.09 - age) / 0.54);
+    const load = exp(-(((age - 2.08) / 0.12) ** 2));
+    const hop = max(0, 1 - ((age - 2.42) / 0.26) ** 2);
+    p.reach = 0.88 * reach;
+    p.bow = 0.28 * reach;
+    p.nod += 2.4 * reach - 2.1 * load + 1.9 * hop;
+    p.open = 0.77 * reach;
+    p.squash = 0.67 * load - 0.46 * hop;
+    p.liftL = p.liftR = 0.36 * hop;
+    p.root.y = 12.6 * hop;
+    if (age >= 2.68) settle(p, (age - 2.68) * 1000);
+    p.smile = ease((age - 2.8) / 0.38) * ease((4 - age) / 0.38);
+    p.blush = 0.73 * p.smile;
+    p.tilt += 0.14 * p.smile;
+  }
+
+  function music(pet, p, request, dt) {
+    if (pet.state !== 'sit' && pet.state !== 'idle') {
+      pet.beat = 0;
+      pet.noteAt = -Infinity;
+      return;
+    }
+    const input = min(1, max(0, request.beat || 0));
+    const previous = pet.beat;
+    if (!input && !previous) return;
+    pet.beat += (input - previous) * (1 - exp(-dt * (input > previous ? 33 : 7)));
+    if (pet.beat < 0.01) {
+      if (!input) pet.beat = 0;
+      return;
+    }
+    // Continue to sit while music is audible. Quiet time resumes from here.
+    pet.restAt = max(pet.restAt, pet.now - 3000);
+    PawClips.dance(p, pet.coat, pet.beat, pet.now * 0.005 + pet.id * 0.72);
+    if (pet.now > nextNote && previous < 0.42 && input >= 0.42 && !request.notice) {
+      pet.noteAt = pet.now;
+      nextNote = pet.now + 5800;
+    }
+  }
+
   function dangle(p, pet, age) {
     const swing = sin(age * 8);
     p.gait = 0.5;
@@ -145,7 +188,7 @@
     pet.vy = request.vy;
     const air = request.air && action !== 'stretch';
     const paired = !air && Object.hasOwn(social, action);
-    const commanded = !air && (paired || action === 'snack' || Object.hasOwn(clips, action));
+    const commanded = !air && (paired || action === 'snack' || action === 'breakCue' || Object.hasOwn(clips, action));
     if (commanded || air) pet.restAt = now;
     const state = air ? 'air' : commanded ? action : resting((now - pet.restAt) * 0.001);
     const paw = state === 'pawLeft' || state === 'pawRight';
@@ -172,7 +215,7 @@
     // Clip duration getters for walk/run use the cursor's current species.
     // Resolve those two periods locally without changing the shared picker.
     const moving = state === 'walk' || state === 'run';
-    const clip = air || paired ? clips.idle : state === 'snack' ? clips.sit : clips[state];
+    const clip = air || paired || state === 'breakCue' ? clips.idle : state === 'snack' ? clips.sit : clips[state];
     const duration = moving ? PawRig.ANIMALS[coat][state] : clip.duration;
     const age = max(0, now - pet.started) * 0.001;
     const phase = age / duration;
@@ -180,6 +223,8 @@
     const edge = state === 'idle' || state === 'sit' ? request.edge || 0 : 0;
     if (air) airborne(p, pet, age);
     if (state === 'snack') snack(p, age);
+    if (state === 'breakCue') breakCue(p, age);
+    music(pet, p, request, dt);
     if (request.drag && state === 'stretch') dangle(p, pet, age);
     if (state === 'affection') {
       const purr = sin(Math.PI * min(1, phase)) ** 2;
@@ -275,6 +320,26 @@
   }
 
   const font = '600 13px "Microsoft YaHei UI", sans-serif';
+  function note(ctx, x, y, scale, progress) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(0.24);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = 0.86 * sin(Math.PI * progress);
+    ctx.beginPath();
+    ctx.ellipse(-2, 4, 3.9, 2.7, -0.42, 0, Math.PI * 2);
+    ctx.rect(0, -7, 2, 11);
+    ctx.moveTo(0, -7);
+    ctx.quadraticCurveTo(7, -8, 7, -2);
+    ctx.lineTo(0, -4);
+    ctx.closePath();
+    ctx.strokeStyle = '#fffbf3';
+    ctx.lineWidth = 2.3;
+    ctx.stroke();
+    ctx.fillStyle = '#bb4d66';
+    ctx.fill();
+    ctx.restore();
+  }
   function caption(ctx, text, width, x, y, scale) {
     ctx.save();
     ctx.translate(x, y);
@@ -306,6 +371,15 @@
     const frame = PawPaint.prepare(pose, { coat: pet.coat, shadow: false });
     const b = frame.box;
     const k = request.scale * PawRig.ANIMALS[pet.coat].scale;
+    const progress = (pet.now - pet.noteAt) / 910;
+    const humming = progress >= 0 && progress < 1 && !request.notice;
+    let noteX, noteY;
+    if (humming) {
+      noteX = 34 + 5 * sin(Math.PI * progress);
+      noteY = b.ymin + 18 - 24 * progress;
+      b.xmax = max(b.xmax, noteX + 10);
+      b.ymin = min(b.ymin, noteY - 10);
+    }
     const hit = pet.hit;
     const seconds = hit ? (pet.now - hit.at) * 0.001 : Infinity;
     const flash = seconds >= 0 && seconds < 0.43 &&
@@ -337,10 +411,18 @@
     const top = round(pet.y + (b.ymin + b.ymax) * scale / 2 - (size + extra) / 2);
     clearSurface(size);
     frame.draw(ctx, { x: pet.x - left, y: pet.y - top, scale });
+    if (humming) note(ctx, pet.x - left + noteX * scale, pet.y - top + noteY * scale, scale, progress);
     if (flash) PawPaint.sparks(ctx, hit.x - left, hit.y - top, seconds * 1.6, scale);
     if (label) caption(ctx, request.notice, label, size / 2, pet.y + b.ymin * scale - top - extra, zoom);
     return { left, top, size, state: pet.state };
   }
 
-  window.PawPetWorld = { renderPet, forget: (id) => pets.delete(id), reset: () => pets.clear() };
+  window.PawPetWorld = {
+    renderPet,
+    forget: (id) => pets.delete(id),
+    reset() {
+      pets.clear();
+      nextNote = 0;
+    },
+  };
 })();
