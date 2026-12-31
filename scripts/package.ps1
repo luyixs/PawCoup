@@ -12,7 +12,7 @@ $website=@(
   'shortcuts/Play.html','shortcuts/Sprite sheet.html','shortcuts/Mechanism.html','shortcuts/Square.html','shortcuts/Hamster.html','shortcuts/Expressions.html',
   'site/index.html','site/app.js','site/style.css','site/atelier.css','site/album.js','site/stickers.js',
   'site/engine/rig.js','site/engine/motion.js','site/engine/forms.js','site/engine/customize.js','site/engine/accessories.js',
-  'site/engine/pixels.js','site/engine/structure.js','site/engine/sculpt.js','site/engine/paint.js',
+  'site/engine/pixels.js','site/engine/structure.js','site/engine/sculpt.js','site/engine/paint.js','site/engine/desktop-pet.js',
   'site/fonts/Figtree-OFL.txt','site/fonts/figtree.css',
   'site/fonts/_Xms-HUzqDCFdgfMm4q9DbZs.woff2','site/fonts/_Xms-HUzqDCFdgfMm4S9DQ.woff2'
 )
@@ -29,7 +29,8 @@ $source=$shared+@(
   'art/PawCoup.blend','art/PawCoup.png','art/Expressions.blend','art/Expressions.png','art/Affection.blend','art/Affection.png',
   'art/README.md','art/studio/capture.cjs','art/studio/compile.cjs','art/studio/forms.py','art/studio/export_guides.py',
   'art/studio/make_blend.py','art/studio/surface.py','art/studio/verify.py','art/studio/skin.ts',
-  'native/src/App.cs','native/src/Windows.cs','native/src/Gif.cs','native/src/Settings.cs','native/src/Config.cs','native/src/Growth.cs','native/ui/paw.ico',
+  'native/src/App.cs','native/src/Windows.cs','native/src/Gif.cs','native/src/Settings.cs','native/src/Config.cs','native/src/Growth.cs',
+  'native/src/PetWorld.cs','native/src/WindowSurfaces.cs','native/src/FileFeeder.cs','native/src/AudioMeter.cs','native/ui/paw.ico',
   'tests/site.cjs','tests/continuity.cjs','tests/silhouettes.cjs','tests/acting.cjs','tests/cursors.cjs',
   'tests/locomotion.cjs','tests/motion-preview.cjs','tests/render-bench.cjs',
   'tests/native/DesktopTest.cs','tests/native/SwitchProbe.cs','tests/native/GifTest.cs',
