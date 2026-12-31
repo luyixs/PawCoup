@@ -25,7 +25,7 @@ try {
     foreach ($target in $targets) {
       $entry = $zip.GetEntry($target)
       if (!$entry) { throw "Missing $target" }
-      $dest = Join-Path $PSScriptRoot $entry.Name
+      $dest = Join-Path (Split-Path -Parent $PSScriptRoot) $entry.Name
       if (Test-Path -LiteralPath $dest) {
         $source = $entry.Open()
         try { $sum = (Get-FileHash -Algorithm SHA256 -InputStream $source).Hash }

@@ -105,6 +105,6 @@ if __name__=='__main__':
     for name,v in data.items():
         for i,axis in enumerate(KEYS):
             assert all(abs(a-b)<.025 for a,b in zip(v[axis],DESIGNS[name][i])),(name,axis,v[axis])
-    export(ROOT/'site'/'forms.js',data)
+    export(ROOT/'site'/'engine'/'forms.js',data)
     print('Exported',len(data),'Blender profiles.')
 

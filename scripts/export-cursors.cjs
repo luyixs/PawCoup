@@ -70,6 +70,7 @@ function ani(frames, seconds) {
 }
 
 (async () => {
+  process.chdir(path.resolve(__dirname, '..'));
   const browser = await chromium.launch({
     executablePath: process.env['ProgramFiles(x86)'] + '/Microsoft/Edge/Application/msedge.exe',
     args: ['--mute-audio'],
@@ -78,7 +79,7 @@ function ani(frames, seconds) {
     fs.mkdirSync('cursors', { recursive: true });
     const page = await browser.newPage();
     for (const mod of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion'])
-      await page.addScriptTag({ path: 'site/' + mod + '.js' });
+      await page.addScriptTag({ path: 'site/engine/' + mod + '.js' });
     for (const id of await page.evaluate(() => Object.keys(PawRig.ANIMALS))) {
       for (const key of ['idle', 'walk', 'run', 'roll', 'loading', 'signature', 'reaction', 'affection']) {
         const { frames, seconds, icon } = await page.evaluate(
@@ -132,7 +133,7 @@ function ani(frames, seconds) {
         const curs = frames.map((f) => makeCur(f, 64, 4, 4));
         if (key === 'idle') {
           fs.writeFileSync('cursors/' + id + '.cur', curs[0]);
-          if (id === 'panda') fs.writeFileSync('native/paw.ico', makeCur(icon, 64, 0, 0, true));
+          if (id === 'panda') fs.writeFileSync('native/ui/paw.ico', makeCur(icon, 64, 0, 0, true));
         }
         fs.writeFileSync('cursors/' + id + '-' + key + '.ani', ani(curs, seconds));
       }

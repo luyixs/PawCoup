@@ -259,7 +259,7 @@ const browserTest = (full) => {
   try {
     const p = await b.newPage();
     for (const key of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion'])
-      await p.addScriptTag({ path: 'site/' + key + '.js' });
+      await p.addScriptTag({ path: 'site/engine/' + key + '.js' });
     const result = await p.evaluate(browserTest, process.argv.includes('--full'));
     console.log(JSON.stringify(result));
     if (result.loose || result.snags) process.exitCode = 1;

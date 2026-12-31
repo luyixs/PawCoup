@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../..');
 const asc = path.join(root, 'node_modules', 'assemblyscript', 'bin', 'asc.js');
 const folder = fs.mkdtempSync(path.join(tmpdir(), 'pawcoup-skin-'));
 const file = path.join(folder, 'skin.wasm');
-const dest = path.join(root, 'site', 'pixels.js');
+const dest = path.join(root, 'site', 'engine', 'pixels.js');
 try {
   execFileSync(
     process.execPath,
@@ -39,7 +39,7 @@ try {
     "';\n";
   if (process.argv.includes('--check')) {
     if (fs.readFileSync(dest, 'utf8').replaceAll('\r\n', '\n') !== source)
-      throw Error('Stale site/pixels.js. Run npm run build:skin.');
+      throw Error('Stale site/engine/pixels.js. Run npm run build:skin.');
   } else fs.writeFileSync(dest, source);
   console.log('PawCoup renderer:', bytes.length, 'bytes');
 } finally {

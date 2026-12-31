@@ -8,7 +8,8 @@ const assert = require('node:assert/strict');
 const ctx = vm.createContext({});
 ctx.window = ctx;
 for (const name of ['forms', 'rig', 'structure', 'sculpt', 'motion', 'stickers']) {
-  const file = path.resolve(__dirname, '../site', name + '.js');
+  const folder = name === 'stickers' ? '../site' : '../site/engine';
+  const file = path.resolve(__dirname, folder, name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 }
 const {

@@ -10,7 +10,7 @@ const base = path.resolve(__dirname, '..'),
   ctx = vm.createContext({});
 ctx.window = ctx;
 for (const n of ['forms', 'rig', 'motion'])
-  vm.runInContext(fs.readFileSync(path.join(base, 'site', n + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(base, 'site', 'engine', n + '.js'), 'utf8'), ctx);
 const ids = Object.keys(ctx.PawRig.ANIMALS).filter((id) => ctx.PawRig.ANIMALS[id].staticCursors);
 const keys = ['idle', 'walk', 'run', 'roll', 'loading', 'signature', 'reaction', 'affection'];
 const phases = [0.57, 0.512, 0.29, 0.456, 0.51, 0.44, 0.68, 0.46, 0.709];
@@ -163,7 +163,8 @@ assert.equal(cells.length, ids.length * (keys.length + 1));
       },
       { cells, labels: ids.map((id) => ctx.PawRig.ANIMALS[id].label) },
     );
-    fs.writeFileSync(path.join(__dirname, 'actual-size.png'), Buffer.from(img, 'base64'));
+    fs.mkdirSync(path.join(base, 'tests', 'out'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'tests', 'out', 'actual-size.png'), Buffer.from(img, 'base64'));
     console.log(
       `PASS ${ids.length} CUR, ${keys.length * ids.length} ANI,`,
       total,

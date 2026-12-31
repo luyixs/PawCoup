@@ -1,41 +1,45 @@
-﻿param([string]$OutputDirectory = (Split-Path -Parent $PSScriptRoot), [switch]$IncludeStickers)
+﻿param([string]$OutputDirectory, [switch]$IncludeStickers)
 $ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+if (!$OutputDirectory) { $OutputDirectory = Split-Path -Parent $root }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 $destination=[IO.Directory]::CreateDirectory($OutputDirectory).FullName
 
 # Keep the release manifests explicit. Do not collect user profiles, local captures or backups.
 $website=@(
-  '.nojekyll','index.html','Play.html','Sprite sheet.html','Mechanism.html','Square.html','Hamster.html','Expressions.html',
-  'site/index.html','site/app.js','site/style.css','site/atelier.css','site/rig.js','site/motion.js','site/album.js','site/stickers.js',
-  'site/forms.js','site/customize.js','site/accessories.js','site/pixels.js','site/structure.js','site/sculpt.js','site/paint.js',
+  '.nojekyll','index.html',
+  'shortcuts/Play.html','shortcuts/Sprite sheet.html','shortcuts/Mechanism.html','shortcuts/Square.html','shortcuts/Hamster.html','shortcuts/Expressions.html',
+  'site/index.html','site/app.js','site/style.css','site/atelier.css','site/album.js','site/stickers.js',
+  'site/engine/rig.js','site/engine/motion.js','site/engine/forms.js','site/engine/customize.js','site/engine/accessories.js',
+  'site/engine/pixels.js','site/engine/structure.js','site/engine/sculpt.js','site/engine/paint.js',
   'site/fonts/Figtree-OFL.txt','site/fonts/figtree.css',
   'site/fonts/_Xms-HUzqDCFdgfMm4q9DbZs.woff2','site/fonts/_Xms-HUzqDCFdgfMm4S9DQ.woff2'
 )
-$shared=$website+@('Restore.cmd','WebView2-LICENSE.txt','使用说明.txt','native/panel.html','native/renderer.js')
+$shared=$website+@('Restore.cmd','docs/WebView2-LICENSE.txt','docs/使用说明.txt','native/ui/panel.html','native/ui/renderer.js')
 foreach ($id in 'panda','redpanda','beaver','rabbit','hamster','teddy','pig','duck','chick') {
   foreach ($suffix in '.cur','-idle.ani','-walk.ani','-run.ani','-roll.ani','-loading.ani','-signature.ani','-reaction.ani','-affection.ani') {
     $shared+="cursors/$id$suffix"
   }
 }
 $source=$shared+@(
-  '.gitignore','.gitattributes','README.md','REPORT.md',
-  'build.ps1','restore-webview.ps1','package.ps1','package.json','package-lock.json',
-  'check-site.cjs','export.cjs','preview.cjs','stickers.cjs',
+  '.gitignore','.gitattributes','README.md','package.json','package-lock.json',
+  'scripts/build.ps1','scripts/restore-webview.ps1','scripts/package.ps1',
+  'scripts/export-cursors.cjs','scripts/render-previews.cjs','scripts/export-stickers.cjs',
   'art/PawCoup.blend','art/PawCoup.png','art/Expressions.blend','art/Expressions.png','art/Affection.blend','art/Affection.png',
   'art/README.md','art/studio/capture.cjs','art/studio/compile.cjs','art/studio/forms.py','art/studio/export_guides.py',
   'art/studio/make_blend.py','art/studio/surface.py','art/studio/verify.py','art/studio/skin.ts',
-  'native/App.cs','native/Windows.cs','native/Gif.cs','native/Settings.cs','native/Config.cs','native/Growth.cs','native/paw.ico',
-  'checks/DesktopTest.cs','checks/SwitchProbe.cs','checks/GifTest.cs',
-  'checks/sheet.png','checks/bones.png','checks/angles.png','checks/cast.png','checks/motion.png','checks/panel.png',
-  'checks/continuity.cjs','checks/silhouettes.cjs','checks/acting.cjs','checks/cursors.cjs',
-  'checks/locomotion.cjs','checks/motion-preview.cjs','checks/render-bench.cjs',
-  'checks/mobility.png','checks/mobility.gif','checks/forward-roll.gif','checks/locomotion.mp4',
-  'checks/motion-comparison.mp4','checks/gait-comparison.png','checks/roll-faces.png','checks/roll-faces.gif',
-  'checks/actual-size.png','checks/album.png','checks/affection-album.png','checks/outline.png','checks/portraits.png',
-  'checks/affection.png','checks/affection.gif','checks/affection.mp4','checks/expressions.png','checks/expressions.gif',
-  'checks/expressions.mp4','checks/flow.mp4','checks/reel.mp4','checks/workshop.mp4','checks/workshop-acts.mp4','checks/workshop-love.mp4',
-  'docs/behavior.md','docs/animals.gif','docs/ADDING_ANIMAL.md'
+  'native/src/App.cs','native/src/Windows.cs','native/src/Gif.cs','native/src/Settings.cs','native/src/Config.cs','native/src/Growth.cs','native/ui/paw.ico',
+  'tests/site.cjs','tests/continuity.cjs','tests/silhouettes.cjs','tests/acting.cjs','tests/cursors.cjs',
+  'tests/locomotion.cjs','tests/motion-preview.cjs','tests/render-bench.cjs',
+  'tests/native/DesktopTest.cs','tests/native/SwitchProbe.cs','tests/native/GifTest.cs',
+  'media/sheet.png','media/bones.png','media/angles.png','media/cast.png','media/motion.png','media/panel.png',
+  'media/mobility.png','media/mobility.gif','media/forward-roll.gif','media/locomotion.mp4',
+  'media/motion-comparison.mp4','media/gait-comparison.png','media/roll-faces.png','media/roll-faces.gif',
+  'media/actual-size.png','media/album.png','media/affection-album.png','media/outline.png','media/portraits.png',
+  'media/affection.png','media/affection.gif','media/affection.mp4','media/expressions.png','media/expressions.gif',
+  'media/expressions.mp4','media/flow.mp4','media/reel.mp4','media/workshop.mp4','media/workshop-acts.mp4','media/workshop-love.mp4',
+  'docs/REPORT.md','docs/behavior.md','docs/animals.gif','docs/ADDING_ANIMAL.md'
 )
 $portable=$shared+@('PawCoup.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')
 function Write-PawPackage([string]$Label,[string[]]$Files) {
@@ -43,7 +47,7 @@ function Write-PawPackage([string]$Label,[string[]]$Files) {
   $zip=[IO.Compression.ZipFile]::Open($target,[IO.Compression.ZipArchiveMode]::Create,[Text.Encoding]::UTF8)
   try {
     foreach ($file in $Files) {
-      $src=Join-Path $PSScriptRoot $file
+      $src=Join-Path $root $file
       [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$src,"PawCoup/$file",[IO.Compression.CompressionLevel]::Optimal)
     }
   } finally { $zip.Dispose() }
@@ -54,7 +58,7 @@ function Write-PawPackage([string]$Label,[string[]]$Files) {
       $stream=$zip.GetEntry("PawCoup/$file").Open()
       try { $hash=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
       finally { $stream.Dispose() }
-      if($hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file) -Algorithm SHA256).Hash) {throw "Mismatch: $file"}
+      if($hash -ne (Get-FileHash -LiteralPath (Join-Path $root $file) -Algorithm SHA256).Hash) {throw "Mismatch: $file"}
     }
   } finally { $zip.Dispose() }
   Write-Output "Verified $($Files.Count) files in $target"
@@ -62,7 +66,7 @@ function Write-PawPackage([string]$Label,[string[]]$Files) {
 $plans=[ordered]@{'source'=$source;'Windows-x64'=$portable;'Web'=$website}
 if($IncludeStickers) {
   # The exporter checks all image frames and returns only its own expected names.
-  $json= & node (Join-Path $PSScriptRoot 'stickers.cjs') --manifest
+  $json= & node (Join-Path $root 'scripts\export-stickers.cjs') --manifest
   if($LASTEXITCODE){throw 'Sticker verification failed'}
   [string[]]$items=ConvertFrom-Json -InputObject ($json -join '')
   if($items.Count -ne 108){throw 'Missing sticker files'}
@@ -78,7 +82,7 @@ foreach($label in $plans.Keys){
   $files=$plans[$label]
   if(@($files | Sort-Object -Unique).Count -ne $files.Count){throw "Duplicate path in $label"}
   foreach($file in $files) {
-    if(!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)){throw "Missing $file"}
+    if(!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)){throw "Missing $file"}
   }
 }
 foreach($label in $plans.Keys){Write-PawPackage $label $plans[$label]}

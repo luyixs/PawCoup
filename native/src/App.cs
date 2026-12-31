@@ -18,7 +18,7 @@ sealed partial class PawCoupApp : Form {
     static readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PawCoupLocal");
     static readonly string optionsPath=Path.Combine(data,"config.ini");
     static readonly string prefs=Path.Combine(data,"settings.txt");
-    static readonly string evidence=Path.Combine(root,"checks");
+    static readonly string evidence=Path.Combine(root,"tests","out");
     const string title="PawCoup · 桌面光标";
     const string keyName=@"Software\Microsoft\Windows\CurrentVersion\Run";
     const string startupName="PawCoupLocal";
@@ -245,7 +245,7 @@ sealed partial class PawCoupApp : Form {
         }
         if(part!="rig"&&part!="sheet"&&part!="play"&&part!="album")return;
         var filename=part=="album"?"Expressions.html":part=="rig"?"Mechanism.html":part=="sheet"?"Sprite sheet.html":"Play.html";
-        Process.Start(new ProcessStartInfo(Path.Combine(root,filename)){UseShellExecute=true});
+        Process.Start(new ProcessStartInfo(Path.Combine(root,"shortcuts",filename)){UseShellExecute=true});
     }
     void ToggleRecord(){
         if(recording){FinishRecord();return;}
@@ -284,20 +284,20 @@ sealed partial class PawCoupApp : Form {
         return script;
     }
     static string Content(){
-        string panel=File.ReadAllText(Path.Combine(root,"native","panel.html"));
+        string panel=File.ReadAllText(Path.Combine(root,"native","ui","panel.html"));
         string font=Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root,"site","fonts","_Xms-HUzqDCFdgfMm4S9DQ.woff2")));
         return panel.Replace("{{FONT}}",font)
             .Replace("{{ATELIER_STYLE}}",File.ReadAllText(Path.Combine(root,"site","atelier.css")))
-            .Replace("{{FORMS}}",Script("site","forms.js"))
-            .Replace("{{CUSTOMIZE}}",Script("site","customize.js"))
-            .Replace("{{ACCESSORIES}}",Script("site","accessories.js"))
-            .Replace("{{PIXELS}}",Script("site","pixels.js"))
-            .Replace("{{RIG}}",Script("site","rig.js"))
-            .Replace("{{STRUCTURE}}",Script("site","structure.js"))
-            .Replace("{{SCULPT}}",Script("site","sculpt.js"))
-            .Replace("{{PAINT}}",Script("site","paint.js"))
-            .Replace("{{MOTION}}",Script("site","motion.js"))
-            .Replace("{{RENDERER}}",Script("native","renderer.js"));
+            .Replace("{{FORMS}}",Script("site\\engine","forms.js"))
+            .Replace("{{CUSTOMIZE}}",Script("site\\engine","customize.js"))
+            .Replace("{{ACCESSORIES}}",Script("site\\engine","accessories.js"))
+            .Replace("{{PIXELS}}",Script("site\\engine","pixels.js"))
+            .Replace("{{RIG}}",Script("site\\engine","rig.js"))
+            .Replace("{{STRUCTURE}}",Script("site\\engine","structure.js"))
+            .Replace("{{SCULPT}}",Script("site\\engine","sculpt.js"))
+            .Replace("{{PAINT}}",Script("site\\engine","paint.js"))
+            .Replace("{{MOTION}}",Script("site\\engine","motion.js"))
+            .Replace("{{RENDERER}}",Script("native\\ui","renderer.js"));
     }
     async Task LoadRenderer(){
         string html=Content();

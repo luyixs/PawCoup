@@ -2,6 +2,7 @@
 // Optionally compare a previous site/ folder. Prints measurements only.
 'use strict';
 const { chromium } = require('playwright-core');
+const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
 const before = args.indexOf('--before');
@@ -91,8 +92,10 @@ async function measure(page, { scale, readback }) {
         if ((i + (profile.readback ? 0 : 1)) % 2 === 1) tasks.reverse();
         for (const [build, dir] of tasks) {
           const pg = await browser.newPage();
-          for (const file of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion'])
-            await pg.addScriptTag({ path: path.join(dir, file + '.js') });
+          for (const file of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion']) {
+            const nested = path.join(dir, 'engine', file + '.js');
+            await pg.addScriptTag({ path: fs.existsSync(nested) ? nested : path.join(dir, file + '.js') });
+          }
           const stats = await measure(pg, profile);
           const row = {
             round: i + 1,

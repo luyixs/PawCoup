@@ -11,9 +11,12 @@ const older = args.indexOf('--before');
 const source = path.resolve(__dirname, '../site');
 const files = ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion'];
 const load = async (target, folder) => {
-  for (const name of files) await target.addScriptTag({ path: path.join(folder, name + '.js') });
+  for (const name of files) {
+    const nested = path.join(folder, 'engine', name + '.js');
+    await target.addScriptTag({ path: fs.existsSync(nested) ? nested : path.join(folder, name + '.js') });
+  }
 };
-const output = (name) => path.join(__dirname, name);
+const output = (name) => path.resolve(__dirname, '../media', name);
 
 function setup() {
   const { PI, sin, cos, round } = Math;

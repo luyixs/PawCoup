@@ -5,15 +5,15 @@ const fs = require('node:fs'),
   os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright-core');
-process.chdir(__dirname);
-for (const dir of ['checks', 'docs']) fs.mkdirSync(dir, { recursive: true });
+process.chdir(path.resolve(__dirname, '..'));
+for (const dir of ['media', 'docs']) fs.mkdirSync(dir, { recursive: true });
 const requested = process.argv.slice(2);
 const runs = [
-  ['reactions', 160, 50, 'checks/expressions'],
-  ['affection', 132, 50, 'checks/affection'],
-  ['focus', 154, 50, 'checks/flow'],
+  ['reactions', 160, 50, 'media/expressions'],
+  ['affection', 132, 50, 'media/affection'],
+  ['focus', 154, 50, 'media/flow'],
   ['gif', 100, 100 / 3.08, 'docs/animals'],
-  ['reel', 576, 48, 'checks/reel'],
+  ['reel', 576, 48, 'media/reel'],
 ];
 // Three readable beats per animal, rendered directly from the live geometry.
 function portraits() {
@@ -284,14 +284,15 @@ async function movie(page, [mode, n, fps, file]) {
   });
   try {
     const page = await b.newPage();
-    for (const name of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion', 'stickers'])
-      await page.addScriptTag({ path: 'site/' + name + '.js' });
+    for (const name of ['forms', 'pixels', 'rig', 'structure', 'sculpt', 'paint', 'motion'])
+      await page.addScriptTag({ path: 'site/engine/' + name + '.js' });
+    await page.addScriptTag({ path: 'site/stickers.js' });
     if (!requested.includes('--only'))
-      fs.writeFileSync('checks/portraits.png', Buffer.from(await page.evaluate(portraits), 'base64'));
+      fs.writeFileSync('media/portraits.png', Buffer.from(await page.evaluate(portraits), 'base64'));
     if (!requested.includes('--only'))
       for (const mode of ['expressions', 'affection', 'cast', 'bones', 'angles', 'motion', 'outline']) {
         const bytes = await page.evaluate(render, { mode, frame: -1, n: 1 });
-        fs.writeFileSync('checks/' + mode + '.png', Buffer.from(bytes, 'base64'));
+        fs.writeFileSync('media/' + mode + '.png', Buffer.from(bytes, 'base64'));
       }
     for (const run of runs) if (requested.includes('--' + run[0])) await movie(page, run);
   } finally {

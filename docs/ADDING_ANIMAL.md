@@ -4,7 +4,7 @@
 
 ## 1. 确定尺寸与身份
 
-- 在 `site/rig.js` 中追加独立的形体对象，或从已经审核的 Blender 导出数据读取。不要直接改写 `site/forms.js` 或给 `PawForms` 赋新属性。
+- 在 `site/engine/rig.js` 中追加独立的形体对象，或从已经审核的 Blender 导出数据读取。不要直接改写 `site/engine/forms.js` 或给 `PawForms` 赋新属性。
 - 本地轴为 X 左右、Y 向上、Z 朝鼻尖。`head`、`body` 是半轴，`ear` 是正侧耳根的局部坐标，`paw`、`limb` 控制掌与肢体尺寸，`step` 是髋高、步幅、整体显示比例。补齐六个十六进制颜色通道。
 - 在同文件的 `catalog` 末尾加一项。保留已有 ID 和顺序。使用不重复的 `[a-z0-9_]+` ID。提供 `form` 或同名测量数据，填写中文名、三段表演名称、叫声、步态和肢体标签。`limbNoun` 存动作名里的名词，`limbLabel` 存按钮文案，`limb` 保留给骨骼尺寸。长耳伙伴可覆盖 `tall`、`sitScale`、`iconScale`。
 - `rollRadius` 用模型单位，`walk`、`run` 用秒。`call` 按频率、时长、次数和可选波形填写。`captures` 为桌面离屏检查的五个局部帧号，依次为招牌、小剧场、撒娇、行走、前滚翻，范围 0 到 98，每帧 33 毫秒。不要将这些帧号当作贴纸帧号。
@@ -12,10 +12,10 @@
 
 ## 2. 绑定角色
 
-1. 在 `site/structure.js` 的 `solve` 中处理耳根、中段和末端、尾巴曲线、脚掌着地和专属手部接触。头部坐标经 `onHead` 转换，尺寸微调由 `headSpin` 统一应用。水豚用很短的尾根与小圆耳。
-2. 在 `site/sculpt.js` 复用连续躯干和四肢，补足耳、尾、眼距、口鼻和道具。头部局部半轴取 `a.localHead || a.head`。装饰体用 family 4，每件至多 12 个控制体。头顶道具与帽子争位时在 `site/accessories.js` 处理避让。
-3. 在 `site/customize.js` 登记三套六色预设，顺序为 fur、shade、cream、dark、pink、nose。第三套随调色师成就开放。默认外观直接使用基准值。
-4. 在 `site/motion.js` 实现同名的 `signatures`、`reactions`、`greetings`，再调待机、走跑、发声和团身。动作首尾平滑回到基准。使用 `burst` 时在 `site/paint.js` 增加对应符号。
+1. 在 `site/engine/structure.js` 的 `solve` 中处理耳根、中段和末端、尾巴曲线、脚掌着地和专属手部接触。头部坐标经 `onHead` 转换，尺寸微调由 `headSpin` 统一应用。水豚用很短的尾根与小圆耳。
+2. 在 `site/engine/sculpt.js` 复用连续躯干和四肢，补足耳、尾、眼距、口鼻和道具。头部局部半轴取 `a.localHead || a.head`。装饰体用 family 4，每件至多 12 个控制体。头顶道具与帽子争位时在 `site/engine/accessories.js` 处理避让。
+3. 在 `site/engine/customize.js` 登记三套六色预设，顺序为 fur、shade、cream、dark、pink、nose。第三套随调色师成就开放。默认外观直接使用基准值。
+4. 在 `site/engine/motion.js` 实现同名的 `signatures`、`reactions`、`greetings`，再调待机、走跑、发声和团身。动作首尾平滑回到基准。使用 `burst` 时在 `site/engine/paint.js` 增加对应符号。
 5. 在注册表填写 `stickerMoment`、`peak`、`warmPeak` 三个归一化时刻及弧度制的 `stickerYaw`。`site/stickers.js` 负责对齐离散帧。不要另建按动物序号索引的数组。
 
 ## 3. 提交人工验收

@@ -3,10 +3,10 @@ const { chromium } = require('playwright-core'),
   assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path');
-process.chdir(__dirname);
+process.chdir(path.resolve(__dirname, '..'));
 const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig', 'duck', 'chick', 'capybara'];
 (async () => {
-  fs.mkdirSync('checks', { recursive: true });
+  fs.mkdirSync('tests/out', { recursive: true });
   const b = await chromium.launch({
     executablePath: process.env['ProgramFiles(x86)'] + '/Microsoft/Edge/Application/msedge.exe',
     args: ['--mute-audio'],
@@ -30,11 +30,11 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
     const click = (s) => p.locator(s).click();
     const shot = async (name) => {
       await p.waitForTimeout(120);
-      await p.screenshot({ path: 'checks/' + name + '.png' });
+      await p.screenshot({ path: 'tests/out/' + name + '.png' });
     };
     await goto('index.html');
     assert.equal(new URL(p.url()).hash, '#play');
-    await goto('Play.html');
+    await goto('shortcuts/Play.html');
     assert.deepEqual(
       await p.locator('#animals [data-coat]').evaluateAll((b) => b.map((el) => el.dataset.coat)),
       ids,
@@ -143,7 +143,7 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
     await click('[data-dir="3"]');
     await click('[data-tab=play]');
     await click('#square');
-    await goto('Expressions.html');
+    await goto('shortcuts/Expressions.html');
     await p.locator('#view-expressions').waitFor();
     assert.equal(await p.locator('#album-cast button').count(), ids.length);
     await p.emulateMedia({ reducedMotion: 'reduce' });
@@ -225,21 +225,21 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
     const pausedFrame = Number(await p.locator('#scrub').inputValue());
     assert.notEqual(pausedFrame, Math.round(55 * 0.392));
     assert(await matchesSelection(paused, pausedFrame), 'paused selection opens frame ' + pausedFrame);
-    await goto('Expressions.html?pet=redpanda&clip=reaction');
+    await goto('shortcuts/Expressions.html?pet=redpanda&clip=reaction');
     await p.locator('#view-expressions').waitFor();
     await click('#album-open');
     await p.locator('#view-sheet').waitFor();
     assert.equal(await p.locator('#scrub').inputValue(), String(Math.round(55 * 0.392)));
     await shot('reaction');
-    await goto('Expressions.html?pet=rabbit&clip=affection');
+    await goto('shortcuts/Expressions.html?pet=rabbit&clip=affection');
     await p.locator('#view-expressions').waitFor();
     assert.equal(await p.locator('#album-title').innerText(), '长耳比心');
     await p.emulateMedia({ reducedMotion: 'no-preference' });
-    await goto('Hamster.html');
+    await goto('shortcuts/Hamster.html');
     assert.equal(await p.evaluate(() => PawRig.animal), 'hamster');
-    await goto('Square.html');
+    await goto('shortcuts/Square.html');
     await p.locator('#tabs').waitFor();
-    await goto('Mechanism.html');
+    await goto('shortcuts/Mechanism.html');
     await p.locator('#sq-rig').waitFor();
     await goto('site/index.html?pet=panda&clip=roll&dir=2&speed=0.5#sheet');
     await p.locator('#view-sheet').waitFor();
@@ -258,7 +258,7 @@ const ids = ['panda', 'redpanda', 'beaver', 'rabbit', 'hamster', 'teddy', 'pig',
     const [folded] = await Promise.all([p.waitForEvent('download'), click('#sticker')]);
     assert.equal(folded.suggestedFilename(), 'PawCoup-小猪-团身前滚翻-17.png');
     await folded.delete();
-    await goto('Sprite sheet.html');
+    await goto('shortcuts/Sprite sheet.html');
     await p.locator('#view-sheet').waitFor();
     await p.setViewportSize({ width: 390, height: 844 });
     await click('[data-coat=duck]');

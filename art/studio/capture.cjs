@@ -7,7 +7,7 @@ const repo = path.resolve(__dirname, '../..');
 const ctx = vm.createContext({});
 ctx.window = ctx;
 for (const module of ['forms', 'rig', 'structure', 'sculpt', 'motion']) {
-  const file = path.join(repo, 'site', module + '.js');
+  const file = path.join(repo, 'site', 'engine', module + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 }
 const {

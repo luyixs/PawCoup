@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const ctx = vm.createContext({});
 ctx.window = ctx;
 for (const file of ['forms', 'rig', 'structure', 'sculpt', 'motion']) {
-  const filename = path.resolve(__dirname, '../site', file + '.js');
+  const filename = path.resolve(__dirname, '../site/engine', file + '.js');
   vm.runInContext(fs.readFileSync(filename, 'utf8'), ctx, { filename });
 }
 const {
