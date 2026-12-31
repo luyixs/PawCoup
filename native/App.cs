@@ -326,8 +326,9 @@ sealed partial class PawCoupApp : Form {
     void Sync(){
         if(!ready||closing)return;
         core.PostWebMessageAsJson(string.Format(CultureInfo.InvariantCulture,
-            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5}}}",
-            coat,scale,point?"true":"false",volume,enabled?"true":"false",(!check&&Startup)?"true":"false"));
+            "{{\"coat\":\"{0}\",\"scale\":{1},\"point\":{2},\"volume\":{3},\"active\":{4},\"startup\":{5},\"idleStyle\":\"{6}\",\"deterministic\":{7}}}",
+            coat,scale,point?"true":"false",volume,enabled?"true":"false",(!check&&Startup)?"true":"false",
+            IdleStyle,check?"true":"false"));
         if(toggle!=null)toggle.Text=enabled?"恢复系统光标":"启用系统光标";
     }
     void MessageFromPage(string text){

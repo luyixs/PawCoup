@@ -269,7 +269,7 @@
         roll: 'roll',
         stretch: 'drag',
       }[e.state];
-      if (kind) sound(kind);
+      if (kind && !e.autonomous) sound(kind);
     });
     controller.on('voice', () => sound('voice'));
     Object.assign(ball, { x: W * 0.76, y: H * 0.68, r: clamp(Math.min(W, H) * 0.052, 14, 27), vx: 0, vy: 0 });
@@ -420,6 +420,7 @@
     // Keep long ears and raised paws inside the bounded playground, even at its edges.
     const frame = PawPaint.prepare(c.pose);
     const anchor = PawPaint.fit(frame.box, c, W, H, 3);
+    controller.setPlacement(anchor);
     frame.draw(g, anchor);
     if (near) drawBall(g);
     updateBadges(c.state, now);
@@ -543,6 +544,7 @@
     },
     { passive: false },
   );
+  field.addEventListener('pointerleave', () => { if (!drag) controller?.pointerLeave(); });
   window.addEventListener('blur', stopDrag);
 
   // These notes are DOM objects only. No file-system or clipboard access.

@@ -1195,8 +1195,120 @@
     }
     return p;
   }
+  // The idle clock belongs to the last real pointer sample. A walk never
+  // writes to that sample and cannot wake itself by increasing its distance.
+  const rhythms = {
+    calm:   { sit: 1.5, roam: Infinity, lie: 14, doze: 4, pause: 6 },
+    normal: { sit: 2.5, roam: 12, lie: 30, doze: 5, pause: 3.6 },
+    lively: { sit: 3, roam: 8, lie: 42, doze: 6, pause: 2.2 },
+  };
+  function routine(style) {
+    const hour = new Date().getHours();
+    const night = hour >= 23 || hour < 5;
+    const tempo = rhythms[style];
+    const lie = tempo.lie * (night ? 0.62 : 1);
+    const sleep = lie + tempo.doze;
+    const gap = () => tempo.pause * (1 + Math.random() * 0.5) * (night ? 1.4 : 1);
+    let next = tempo.sit + gap() * 0.46, beat = null, trip = null;
+    let outing = night ? Infinity : tempo.roam, dream = sleep + 20 + Math.random() * 15;
+    let walks = 0;
+    function wander(t, home, w, h, k) {
+      // Choose a direction with room for the animal, including the long ears.
+      const theta = tau * Math.random(), radius = 28 + Math.random() * 40;
+      for (let i = 0; i < 12; i++) {
+        const a = theta + i * tau / 12, dx = radius * cos(a), dy = radius * sin(a);
+        const x = home.x + dx, y = home.y + dy;
+        if (x < 48 * k || x > w - 48 * k || y < 113 * k || y > h - 18 * k) continue;
+        const leg = max(1.06, radius / (style === 'lively' ? 39 : 31));
+        return { ...home, dx, dy, leg, at: t, pause: 1.4 + Math.random() };
+      }
+      return null;
+    }
+    function plan(t, home, w, h, k) {
+      if (t >= sleep) {
+        if (t >= dream) {
+          beat = { kind: 'dream', at: t, side: Math.random() < 0.5 ? -1 : 1 };
+          dream = t + 20 + Math.random() * 15;
+        }
+        return { id: 'sleep' };
+      }
+      if (t >= lie) return { id: 'lieDown' };
+      if (t < tempo.sit) return { id: 'idle' };
+      if (!trip && t >= outing && t + 7 < lie) {
+        const walk = walks++ === 0 || Math.random() < 0.68;
+        trip = walk ? wander(t, home, w, h, k) : null;
+        if (!trip) trip = { at: t, id: style === 'lively' && Math.random() < 0.52 ? 'signature' : 'stretch' };
+        beat = null;
+      }
+      if (trip) {
+        const u = t - trip.at, { id, leg, pause, dx, dy } = trip;
+        if (id) {
+          if (u < clips[id].duration) return { id, solo: true };
+        } else if (u < 2 * leg + pause) {
+          const back = u >= leg + pause, stop = !back && u >= leg;
+          const amount = stop ? 1 : back ? 1 - smooth((u - leg - pause) / leg) : smooth(u / leg);
+          return {
+            id: stop ? 'idle' : 'walk', x: trip.x + dx * amount, y: trip.y + dy * amount,
+            heading: atan2(dx, dy / 0.74) + (back ? PI : 0),
+            glance: stop ? sin(PI * (u - leg) / pause) : 0,
+          };
+        }
+        trip = null;
+        outing = t + (style === 'lively' ? 1.2 : 3.5) + Math.random() * 1.7;
+        next = t + 0.7;
+      }
+      if (t >= next) {
+        beat = { kind: Math.floor(Math.random() * 4), at: t, side: Math.random() < 0.5 ? -1 : 1 };
+        next = t + gap();
+      }
+      return { id: 'sit' };
+    }
+    function animate(p, t, move, dx, dy) {
+      if (move.solo || move.id === 'walk') return;
+      if (move.id === 'lieDown') {
+        // The authored settling clip normally closes both eyes at its end.
+        p.blink = max(pulse(t, lie + 1.8, 0.1), range(t, sleep - 0.74, sleep));
+        p.lookX = 0.58 * sin((t - lie) * 1.9);
+        p.ear += 0.22 * pulse(t, lie + 2.5, 0.22);
+        return;
+      }
+      const u = t - (beat?.at ?? -10);
+      if (move.id === 'sleep') {
+        if (beat?.kind === 'dream' && u < 2.6) {
+          const roll = windowAt(u, 0, 0.93, 1.44, 2.6);
+          p.root.roll += beat.side * 0.073 * roll;
+          p.ear += 0.41 * sin(u * 17) * roll;
+          p.snore -= 0.78 * roll;
+          p.bob += 1.06 * roll;
+        }
+        return;
+      }
+      const focus = range(t, 0.2, 1.13);
+      p.lookX += focus * (0.51 * dx / max(7, abs(dx)) + 0.16 * sin(t * 1.8));
+      p.lookY -= focus * (0.42 * dy / max(12, abs(dy)) + 0.11 * cos(t * 2.3));
+      if (move.glance) {
+        p.twist += move.glance * 0.34;
+        p.listen += move.glance * 0.6;
+      }
+      if (u < 0 || u > 1.76) return;
+      const f = windowAt(u, 0, 0.5, 1.08, 1.76), side = beat.side;
+      switch (beat.kind) {
+        case 0: p.tilt += side * 0.17 * f; p.twist += side * 0.22 * f; break;
+        case 1: p.listen += side * 0.62 * f; p.ear += 0.32 * sin(14 * u) * f; break;
+        case 2: p.smile = 0.96 * f; p.blush = 0.48 * f; p.nod += 1.3 * f; break;
+        case 3:
+          p.squeeze += 0.35 * f * cos(u * 14);
+          p.slide += 1.2 * f * sin(u * 14);
+          if (PawRig.animal === 'beaver') p.wash = 0.55 * f;
+          if (PawRig.animal === 'hamster') p.chew = f * abs(sin(u * 10));
+          break;
+      }
+    }
+    return { plan, animate, get away() { return !!trip && !trip.id; } };
+  }
+
   window.PawController = {
-    create({ x = 0, y = 0, scale = 1, heading = -0.55 } = {}) {
+    create({ x = 0, y = 0, scale = 1, heading = -0.55, idleStyle = 'normal', deterministic = false } = {}) {
       let tx = x,
         ty = y,
         width = Infinity,
@@ -1227,7 +1339,90 @@
         leg = 0,
         cooldown = 0,
         lastDelta = 99;
-      const events = { combo: new Set(), hit: new Set(), voice: new Set(), state: new Set() };
+      let schedule = null, idle = null, placed = null, touch = null, stroked = -Infinity;
+      const styleOf = (s) => Object.hasOwn(rhythms, s) ? s : 'normal';
+      idleStyle = styleOf(idleStyle);
+      function interrupt() {
+        schedule = idle = touch = null;
+        still = 0;
+        stroked = -Infinity;
+      }
+      // Track each axis independently so the initial climb from the feet
+      // to the head does not determine the direction of every later pass.
+      function pass(track, value, now) {
+        if (!track) return { origin: value, peak: value, at: now, count: 0 };
+        const span = track.peak - track.origin;
+        if (abs(span) < 3 || (value - track.peak) * span > 0) {
+          track.peak = value;
+        } else if ((track.peak - value) * Math.sign(span) >= 3) {
+          const ms = now - track.at, width = abs(span);
+          const slow = width >= 7 && width <= 43 && ms >= 62 && ms < 900 && width <= ms * 0.25;
+          track.count = slow ? track.count + 1 : 0;
+          track.origin = track.peak;
+          track.peak = value;
+          track.at = now;
+        }
+        return track;
+      }
+      // Anchor the gesture to the last resting silhouette, including any
+      // shift imposed by the screen edge. Never feed the moving gaze back
+      // into the angle integrator or into the OS hotspot.
+      function affection(nx, ny, now, len, dt) {
+        if (deterministic || fixed || loading || drag || now < cooldown || schedule?.away) return false;
+        if (!touch && still >= 0.42 && (state === 'idle' || state === 'sit')) {
+          const k = max(0.55, placed?.scale ?? scale);
+          touch = {
+            x: placed?.x ?? x, y: (placed?.y ?? y) - 35 * k, k, start: now, last: now,
+            restX: x, restY: y, seated: state === 'sit',
+            angle: null, arc: 0, reversals: 0, horizontal: null, vertical: null,
+          };
+        }
+        const g = touch;
+        if (!g) return false;
+        const dx = (nx - g.x) / g.k, dy = (ny - g.y) / g.k, r = hypot(dx, dy);
+        if (now - g.last > 340 || now - g.start > 5100 || r > 112 || len > 85 * g.k) {
+          touch = null;
+          return false;
+        }
+        g.last = now;
+        // Use signed, unwrapped angles. A straight sweep across the centre
+        // or a reversal on the same arc must not add a whole revolution.
+        if (r >= 19) {
+          const angle = atan2(dy, dx);
+          if (g.angle !== null) {
+            const step = atan2(sin(angle - g.angle), cos(angle - g.angle));
+            g.arc = abs(step) > 1.22 ? 0 : g.arc + step;
+          }
+          g.angle = angle;
+        } else {
+          g.arc = 0;
+          g.angle = null;
+        }
+        if (abs(g.arc) >= 1.84 * tau && now - g.start > 430) {
+          touch = null;
+          cooldown = now + 2300;
+          start('spinFall', true);
+          emit('gesture', 'circle');
+          return true;
+        }
+        if (abs(dx) < 31 && abs(dy) < 37 && abs(g.arc) < PI && (dt > 190 || len / g.k < 5 + 0.32 * dt)) {
+          g.horizontal = pass(g.horizontal, dx, now);
+          g.vertical = pass(g.vertical, dy, now);
+          g.reversals = max(g.horizontal.count, g.vertical.count);
+          if (g.reversals >= 3) {
+            stroked = now;
+            cooldown = now + 1650;
+            touch = null;
+            emit('gesture', 'stroke');
+            return true;
+          }
+        } else {
+          g.horizontal = g.vertical = null;
+          g.reversals = 0;
+        }
+        return false;
+      }
+      const events = { gesture: new Set(), combo: new Set(), hit: new Set(), voice: new Set(), state: new Set() };
       function emit(type, info) {
         for (const cb of events[type]) cb(info);
       }
@@ -1273,7 +1468,7 @@
         if (id === 'voice') emit('voice', { loud: 1 });
         if (id.startsWith('paw')) lastHit = { pawLeft: 'left', pawRight: 'right', pawBoth: 'both' }[id];
         else lastHit = '';
-        emit('state', { state, prev });
+        emit('state', { state, prev, autonomous: !!idle?.solo });
       }
       function move(nx, ny, now = lastTime) {
         if (!isFinite(nx + ny)) return;
@@ -1283,8 +1478,10 @@
         if (len < 0.02) return;
         const dt = max(4, now - lastMove),
           rate = (len * 1000) / dt;
+        const pleased = affection(nx, ny, now, len, dt);
+        schedule = idle = null;
         speed = dt > 190 ? min(1200, len * 24) : lerp(speed, rate, 0.61);
-        if (dt > 310) {
+        if (dt > 310 || pleased) {
           turns = [];
           leg = 0;
         }
@@ -1294,9 +1491,10 @@
           turns.push({ at: now, len: leg });
           leg = 0;
           turns = turns.filter((a) => now - a.at < 1650).slice(-6);
-          if (now > cooldown && turns.length >= 3) {
+          if (now > cooldown && turns.length >= 3 && !touch?.reversals) {
             const hot = turns.slice(-3).every((item) => item.len >= 48 && now - item.at < 810);
             if (hot || now - turns.at(-3).at >= 200) {
+              touch = null;
               start(hot ? 'spinFall' : 'signature', true);
               cooldown = now + 1800;
               turns = [];
@@ -1320,7 +1518,18 @@
           return () => events[type].delete(fn);
         },
         pointerMove: move,
+        setPlacement(anchor) {
+          placed = { x: anchor.x, y: anchor.y, scale: anchor.scale };
+        },
+        setIdleStyle(style) {
+          const next = styleOf(style);
+          if (next !== idleStyle) {
+            idleStyle = next;
+            interrupt();
+          }
+        },
         pointerLeave() {
+          interrupt();
           speed = 0;
           leg = 0;
           turns = [];
@@ -1333,9 +1542,11 @@
           height = h;
         },
         setLoading(b) {
+          if (b !== loading) interrupt();
           loading = b;
         },
         grab() {
+          interrupt();
           drag = true;
           start('stretch');
           return true;
@@ -1347,15 +1558,16 @@
         },
         press(side, x, y, t) {
           move(x, y, t);
-          still = 0;
+          interrupt();
           start({ left: 'pawLeft', right: 'pawRight', both: 'pawBoth' }[side] || 'pawBoth', true);
         },
         voice() {
+          interrupt();
           start('voice', true);
-          still = 0;
         },
         scroll(dx, dy, now = lastTime) {
           if (!(dx || dy) || drag) return;
+          interrupt();
           if (state !== 'roll') start('roll', true);
           queued = null;
           roll.push(now);
@@ -1363,8 +1575,8 @@
         },
         trigger(id) {
           if (id === 'roll') return this.scroll(0, 1);
+          interrupt();
           start(id, true);
-          still = 0;
         },
         get state() {
           return state;
@@ -1373,12 +1585,17 @@
           const dt = min(0.065, max(0.0001, delta));
           lastTime = now;
           if (now - lastMove > 58) speed *= exp(-dt * 25);
+          if (touch && now - touch.last > 340) touch = null;
+          const watching = touch && (touch.reversals > 0 || abs(touch.arc) > 1.35 ||
+            (touch.horizontal && abs(tx - touch.x) < 28 * touch.k && abs(ty - touch.y) < 27 * touch.k));
+          const purr = windowAt(now - stroked, 0, 170, 810, 1460);
+          const holding = watching || (purr > 0 && hypot(tx - x, ty - y) < 79 * scale);
           const dist = hypot(tx - x, ty - y),
-            chasing = speed > 19 || dist > 18 * scale;
+            chasing = !holding && !schedule?.away && (speed > 19 || dist > 18 * scale);
           const fast = speed > (state === 'run' ? 145 : 206) * scale || dist > 66 * scale;
-          still = chasing ? 0 : still + dt;
+          still = chasing || holding || (!deterministic && (drag || loading)) ? 0 : still + dt;
           if (chasing && lastDelta > 0.3) heldUntil = now + 135;
-          const active = chasing || now < heldUntil;
+          const active = !holding && (chasing || now < heldUntil);
           const duration = clips[state].duration;
           if (roll && fixed) {
             const continued = roll.continuing;
@@ -1391,38 +1608,44 @@
             } else if (roll.done) fixed = false;
           } else if (fixed && (elapsed + dt >= duration || (state === 'wake' && active && elapsed > 0.24)))
             fixed = false;
+          idle = null;
           if (!fixed) {
-            const desired = drag
-              ? 'stretch'
-              : loading
-                ? 'loading'
-                : active
-                  ? fast
-                    ? 'run'
-                    : 'walk'
-                  : still < 0.92
-                    ? 'idle'
-                    : still < 2.32
-                      ? 'sit'
-                      : still < 3.84
-                        ? 'lieDown'
-                        : 'sleep';
+            let desired;
+            if (drag) desired = 'stretch';
+            else if (loading) desired = 'loading';
+            else if (active) desired = fast ? 'run' : 'walk';
+            else if (deterministic)
+              desired = still < 0.92 ? 'idle' : still < 2.32 ? 'sit' : still < 3.84 ? 'lieDown' : 'sleep';
+            else if (holding) desired = touch?.seated || state === 'sit' ? 'sit' : 'idle';
+            else {
+              schedule ??= routine(idleStyle);
+              idle = schedule.plan(still, { x, y }, width, height, scale);
+              desired = idle.id;
+            }
             if (desired !== state) start(desired);
           }
           const headingFollow = active && !['signature', 'reaction', 'affection', 'spinFall'].includes(state);
-          const target = headingFollow
+          const target = idle?.heading ?? (holding ? -0.27 : headingFollow
             ? atan2(axisX, axisY / 0.74)
             : still > 0.35 || state === 'signature' || state === 'reaction' || state === 'affection'
               ? -0.27
-              : yaw;
+              : yaw);
           const turn = atan2(sin(target - yaw), cos(target - yaw));
           if (state === 'roll') yaw = rollYaw;
           else yaw += turn * (1 - exp(-dt * (headingFollow ? 19 : 5.8)));
           tailYaw = lerp(tailYaw, state === 'roll' ? 0 : turn, 1 - exp(-dt * 8.4));
           const reach = (active ? 13 : 8) * scale;
           const a = 1 - exp(-dt * (dist > 150 ? 26 : 18));
-          x += a * (tx - x - sin(yaw) * reach);
-          y += a * (ty - y - cos(yaw) * reach * 0.28);
+          if (idle?.x !== undefined) {
+            x = idle.x;
+            y = idle.y;
+          } else if (watching) {
+            x += a * (touch.restX - x);
+            y += a * (touch.restY - y);
+          } else if (!holding) {
+            x += a * (tx - x - sin(yaw) * reach);
+            y += a * (ty - y - cos(yaw) * reach * 0.28);
+          }
           x = max(0, min(width, x));
           y = max(0, min(height, y));
           elapsed = roll ? roll.seconds : elapsed + dt;
@@ -1433,6 +1656,21 @@
             lastHit = '';
           }
           let p = roll ? roll.pose() : clip.pose(clip.loop ? (pos + stepOffset) % 1 : min(pos, 1));
+          if (idle) schedule.animate(p, still, idle, (tx - x) / scale, (ty - y) / scale);
+          if (watching) {
+            const dx = (tx - touch.x) / touch.k, dy = (ty - touch.y) / touch.k;
+            const r = max(22, hypot(dx, dy));
+            p.lookX += dx / r;
+            p.lookY -= dy / r;
+            p.twist += 0.33 * dx / r;
+            p.nod -= 2.1 * dy / r;
+          }
+          if (purr > 0 && holding) {
+            p.smile = p.blush = purr;
+            p.tilt += 0.13 * purr;
+            p.squeeze += 0.22 * purr * sin(now * 0.031);
+            p.ear += 0.3 * purr * sin(now * 0.015);
+          }
           p.root.yaw += yaw;
           p.tail -= tailYaw * 0.36;
           if (previous && elapsed < blendTime) p = blend(previous, p, smooth(elapsed / blendTime));

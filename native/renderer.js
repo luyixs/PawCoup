@@ -116,6 +116,8 @@
     $('scale').value = msg.scale;
     $('volume').value = msg.volume;
     $('point').checked = msg.point;
+    $('idleStyle').value = msg.idleStyle;
+    controller?.setIdleStyle(msg.idleStyle);
     $('startup').checked = msg.startup;
     $('status').textContent = active ? '系统光标已启用' : '预览中 · 系统光标未更改';
     $('status').classList.toggle('on', active);
@@ -166,6 +168,7 @@
   for (const field of ['point', 'startup'])
     $(field).onchange = () => send(field + ' ' + Number($(field).checked));
   for (const field of ['scale', 'volume']) $(field).oninput = () => send(field + ' ' + $(field).value);
+  $('idleStyle').onchange = () => send('idleStyle ' + $('idleStyle').value);
   $('power').onclick = () => {
     $('power').disabled = true;
     send(active ? 'off' : 'on');
@@ -233,7 +236,9 @@
     bubble = null;
   }
   function makeController(x, y, w, h, scale) {
-    const c = PawController.create({ x, y, scale });
+    const c = PawController.create({
+      x, y, scale, idleStyle: config.idleStyle, deterministic: config.deterministic,
+    });
     c.setBounds(w, h);
     c.on('hit', (hit) => {
       pulses.push({ ...hit, t: 0, k: scale * (hit.side === 'both' ? 1.4 : 1) });
@@ -241,7 +246,7 @@
     });
     c.on('voice', () => sound('voice'));
     c.on('combo', () => send('combo'));
-    c.on('state', (e) => sound(effects[e.state]));
+    c.on('state', (e) => { if (!e.autonomous) sound(effects[e.state]); });
     return c;
   }
   function render(data) {
@@ -299,6 +304,7 @@
       (size * 0.31 - 3) / Math.max(1, box.ymax),
     );
     Object.assign(f, PawPaint.fit(box, f, w, h, 2));
+    c.setPlacement(f);
     if (surface.width !== size) {
       surface.width = surface.height = size;
     }

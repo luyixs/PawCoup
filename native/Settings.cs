@@ -10,6 +10,13 @@ using System.Threading.Tasks;
 sealed partial class PawCoupApp {
     readonly AppConfig options=new AppConfig(optionsPath);
     string configWarning;
+    static readonly string[] idleStyles={"calm","normal","lively"};
+    string IdleStyle {
+        get {
+            string value=Option("idleStyle","normal");
+            return idleStyles.Contains(value)?value:"normal";
+        }
+    }
     uint hotkeyModifiers=0x4003,hotkeyVk=0x79;
     int hotkeyId=4120;
     bool listing;
@@ -158,6 +165,11 @@ sealed partial class PawCoupApp {
                     autoProfileRules=nextRules;autoProfileEnabled=p[1]=="1";
                     if(autoAppliedProfile!=null){autoAppliedProfile=null;SetScene(baseline);}
                     lastProcess=null;denyStamp=-501;SendProfiles();break;
+                case "idleStyle":
+                    if(p.Length!=2||!idleStyles.Contains(p[1]))return true;
+                    options["idleStyle"]=p[1];
+                    try{SaveOptions();}finally{Sync();}
+                    break;
                 case "saveTools":
                     if(p.Length!=5||!formats.Contains(p[4]))return true;
                     options["caps"]=p[1];options["ime"]=p[2];options["volumeBadge"]=p[3];options["colorFormat"]=p[4];
