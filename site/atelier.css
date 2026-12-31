@@ -1,8 +1,16 @@
-.atelier{box-sizing:border-box;margin:auto;width:min(94vw,620px);max-height:92vh;overflow:auto;padding:22px;border:0;border-radius:24px;background:#f8f8f5;color:#23231f;font:500 14px Figtree,"Microsoft YaHei UI",sans-serif}
+.atelier{box-sizing:border-box;margin:auto;width:min(94vw,706px);max-height:92vh;overflow:auto;padding:22px;border:0;border-radius:24px;background:#f8f8f5;color:#23231f;font:500 14px Figtree,"Microsoft YaHei UI",sans-serif}
 .atelier::backdrop{background:#191a1936;backdrop-filter:blur(5px)}
 .atelier .atelier-title{display:flex;align-items:center;justify-content:space-between;font-size:18px}
-.atelier-grid{display:grid;grid-template-columns:minmax(118px,1fr) minmax(275px,2fr);gap:20px;align-items:start}
-.atelier canvas{width:100%;height:auto;margin:12px auto;border-radius:22px;background:#eeeee9;position:sticky;top:0}
+.atelier-grid{display:grid;grid-template-columns:minmax(186px,1fr) minmax(275px,1.35fr);gap:20px;align-items:start}
+.atelier .fitting{position:sticky;top:0;text-align:center;padding-top:12px}
+.atelier canvas{display:block;width:100%;height:auto;margin:0 auto 9px;border-radius:22px;background:#eeeee9;touch-action:none;cursor:grab}
+.atelier canvas:active{cursor:grabbing}
+.atelier .fitting small{color:#66655b}
+.atelier .try-poses{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0 4px}
+.atelier .fitting button{font-size:13px;padding:4px 7px}
+.atelier .fitting .play-fitting{background:transparent;color:#615b52;text-decoration:underline;text-underline-offset:3px}
+.atelier .fitting .play-fitting:hover{color:#1e1b14}
+.atelier .fitting canvas:focus-visible{outline:2px solid #af780e;outline-offset:2px}
 .atelier-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
 .atelier button,.atelier select{font:inherit;background:#e6e5df;border:0;color:inherit;cursor:pointer;padding:6px 12px;border-radius:18px;min-height:32px}
 .atelier button:hover,.atelier button[aria-pressed=true]{background:#efbd4c}
@@ -14,4 +22,5 @@
 .atelier input[type=range]{width:100%;min-width:0;accent-color:#ae7614}
 .atelier textarea{box-sizing:border-box;padding:10px;width:100%;min-height:65px;border-radius:12px;border:1px solid #d1d1ce;resize:vertical;background:white;color:inherit}
 .atelier output{display:block;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
-@media(max-width:510px){.atelier-grid{display:block}.atelier canvas{display:block;width:130px;position:static}}
+@media(max-width:574px){.atelier-grid{display:block}.atelier .fitting{width:min(100%,226px);position:static;margin:auto}}
+@media(max-height:500px){.atelier .fitting{position:static}}

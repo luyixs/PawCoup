@@ -62,6 +62,8 @@
       bodyL,
     } = r;
     const { fur, shade, cream, dark, pink, nose } = a;
+    const outfit = window.PawAccessories?.active(id);
+    let chestRings, headRings;
     const [bx, by, bz] = a.body,
       [hx, hy, hz] = a.localHead || a.head;
     const paint = a.pigment || ((key, original) => original);
@@ -157,6 +159,8 @@
           rings.push(ring(P(x, y, z), P(w, w * r.tilt * 0.79, w * r.swivel * 0.48), P(-bend, 0, d), tint, part));
         } else rings.push(ring(tx(P(x, y, z)), spin(P(w)), spin(P(0, 0, d)), tint, part));
       }
+      if (spine) chestRings = rings;
+      if (family === 2 && tx === onHead && !bind) headRings = rings;
       surfaceOf(rings, family, join);
     }
     // Parallel transport avoids flips when a wrist or tail rotates toward the viewer.
@@ -200,6 +204,15 @@
     const hh = (x, y, z) => onHead(P(x, y, z));
     const skull = [],
       profile = [];
+    function skullSection(y) {
+      for (let j = 1; j < profile.length; j++) {
+        const a = profile[j - 1], b = profile[j];
+        if (y < a[1] || y > b[1] || a[1] === b[1]) continue;
+        const u = (y - a[1]) / (b[1] - a[1]);
+        return a.map((n, i) => mix(n, b[i], u));
+      }
+      return null;
+    }
     // Follow the exact front surface for small contours, never a plane in front of the eyes.
     function skinZ(x, y) {
       let result = -100;
@@ -1136,6 +1149,7 @@
       const tuft = (u, v, wide, join) =>
         span(onHead(u), onHead(v), wide, wide * 0.86, fur, 2, join, 0.57, headSpin(Z));
       const bob = cos(p.clock * 2) * 0.31 + (chick ? 1.41 * p.peck + 5.25 * p.flare : 0.79 * p.flap);
+      const tuck = outfit ? PawAccessories.tuckFeathers(p, outfit) : 0;
       for (const d of [-1, 0, 1]) {
         const root = P(d * 2.1, hy - 3, 0.65);
         const mid = P(d * (duck ? 2.5 : 3.81), hy + 2.35, 1.82);
@@ -1144,7 +1158,7 @@
           hy + 6.42 - abs(d) * 2.11 + bob,
           -3.6 - bob * 0.85,
         );
-        const feather = (pt) => earSize === 1 ? pt : lerp(root, pt, earSize);
+        const feather = (pt) => earSize === 1 && !tuck ? pt : lerp(root, pt, earSize * (1 - tuck));
         tuft(root, feather(mid), duck ? 2.74 : 2.97, 3.21);
         tuft(feather(mid), feather(tip), duck ? 1.54 : 2.35, 2.56);
       }
@@ -1245,43 +1259,42 @@
                         ? 0.442
                         : 0.465);
     const eyeY = capy ? 2.13 : ham ? -0.23 : bun ? -0.88 : dog ? 0.65 : pig ? -0.79 : duck ? -3.34 : chick ? -1.87 : -1.55;
-    for (const d of dirs) {
-      const x = d * (dEye - (ham ? 0.9 * p.joy : 0)),
-        y = eyeY,
-        z =
-          hz *
-          (panda
-            ? 0.923
-            : red
-              ? 0.958
-              : beaver
-                ? 0.92
-                : ham
-                  ? 0.924
-                  : dog
-                    ? 0.942
-                    : pig
-                      ? 0.917
-                      : bird
-                        ? 0.91
-                        : 0.879);
-      const rad = capy ? 3.16 : panda
-        ? 3.27
-        : red
-          ? 3.26
-          : beaver
-            ? 3.85
-            : bun
-              ? 4.78
+    const eyeCenterZ =
+      hz *
+        (panda
+          ? 0.923
+          : red
+            ? 0.958
+            : beaver
+              ? 0.92
               : ham
-                ? 4.53
+                ? 0.924
                 : dog
-                  ? 4.16
-                  : chick
-                    ? 4.33
-                    : duck
-                      ? 4.32
-                      : 4.24;
+                  ? 0.942
+                  : pig
+                    ? 0.917
+                    : bird
+                      ? 0.91
+                      : 0.879);
+    const rad = capy ? 3.16 : panda
+      ? 3.27
+      : red
+        ? 3.26
+        : beaver
+          ? 3.85
+          : bun
+            ? 4.78
+            : ham
+              ? 4.53
+              : dog
+                ? 4.16
+                : chick
+                  ? 4.33
+                  : duck
+                    ? 4.32
+                    : 4.24;
+    for (const d of dirs) {
+      const x = d * (dEye - (ham ? 0.9 * p.joy : 0)), y = eyeY, z = eyeCenterZ;
       if (bun && (d < 0 ? p.earL : p.earR) > 0.98) continue;
       const wink = max(0, d * p.wink),
         sleeping = p.blink;
@@ -1991,9 +2004,31 @@
         headSpin(Z),
       );
     }
-    if (window.PawAccessories) {
+    if (outfit && [outfit.head, outfit.face, outfit.neck].some((item) => item && item !== 'none')) {
       bone = 'Head';
-      PawAccessories.emit(r, p, PawAccessories.active(id), { oval, span, eyeX: dEye, eyeY });
+      // Front support of the neutral eyeball, including its yaw and roll.
+      // Keep frames steady during blinks, squints and eye-only glances.
+      const eyeZ = eyeCenterZ + 0.4 + hypot(rad * cos(0.05) * sin(0.34),
+        rad * (capy ? 0.8 : 1.14) * sin(0.05) * sin(0.34), 2.51 * cos(0.34));
+      // Trace the lower jaw surface from the centre of the skull toward
+      // the sternum. Head size and squash are already in the basis vectors.
+      const sternum = add(lerp(chest, t, 0.52), P(0, -bodyH * 0.46, 0));
+      const up = norm(sub(head, sternum));
+      const component = (v) => dot(up, v) / dot(v, v);
+      const axis = P(component(headSpin(X)), component(headSpin(Y)), component(headSpin(Z)));
+      let lo = 0, hi = max(hx, hy, hz) * 1.65;
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2, q = times(axis, -mid);
+        const row = skullSection(q.y);
+        if (row && ((q.x - row[0]) / row[3]) ** 2 + ((q.z - row[2]) / row[4]) ** 2 < 1) lo = mid;
+        else hi = mid;
+      }
+      const neckTop = add(head, times(up, -lo));
+      const neckBase = add(neckTop, times(up, -max(3, dot(sub(neckTop, sternum), up))));
+      PawAccessories.emit(r, p, outfit, {
+        oval, orb, span, tube, surfaceOf, ring, spline, skinZ, profile, skullSection,
+        eyeX: dEye, eyeY, eyeZ, headLocal: [hx, hy, hz], neckBase, neckTop, chestRings, headRings,
+      });
     }
   }
   window.PawSculpt = { sculpt };

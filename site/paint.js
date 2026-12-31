@@ -8,12 +8,12 @@
   ).exports;
   const cv = document.createElement('canvas'),
     scratch = cv.getContext('2d', { willReadFrequently: true });
-  const capacity = 640,
+  const capacity = 768,
     step = 17;
   const data = new Float32Array(step * capacity);
   let count = 0;
   const ringStride = 11;
-  const lattices = new Float32Array(ringStride * 1200);
+  const lattices = new Float32Array(ringStride * 1600);
   let ringCount = 0,
     generation = 0;
   // Recover true model height from the two orthogonal camera axes. The

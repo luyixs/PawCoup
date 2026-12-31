@@ -183,7 +183,7 @@
     requestAnimationFrame(preview);
   }
   function paintPreview(now) {
-    if (shown && now - previous >= (active ? 29 : 14)) {
+    if (shown && !$('atelier').open && now - previous >= (active ? 29 : 14)) {
       if (demoRoll) {
         const dt = Math.max(0, now - Math.max(start, previous)) * 0.001;
         demoRoll.advance(Math.min(0.065, dt), now, !!pending);

@@ -138,7 +138,15 @@
     // All variable strings enter as values or text nodes, including imported recipes.
     dialog.innerHTML = `
       <div class="atelier-title"><strong></strong><form method="dialog"><button aria-label="关闭">×</button></form></div>
-      <div class="atelier-grid"><canvas width="336" height="336" aria-label="外观预览"></canvas>
+      <div class="atelier-grid">
+        <div class="fitting">
+          <canvas width="420" height="420" tabindex="0" aria-label="试穿转台，左右拖动或按方向键旋转，双击回正"></canvas>
+          <small>左右拖动旋转 360° · 双击回正</small>
+          <div class="try-poses" role="group" aria-label="试穿动作">
+            <button data-pose="sit">坐姿</button><button data-pose="walk">走路</button><button data-pose="signature">招牌</button>
+          </div>
+          <button class="play-fitting"></button>
+        </div>
         <div><div class="atelier-row themes"></div><div class="atelier-row palette"></div>
         <div class="ratios"></div><div class="extras"></div></div>
       </div>
@@ -148,17 +156,71 @@
       <output role="status"></output>`;
     const find = (selector) => dialog.querySelector(selector);
     const output = find('output'), area = find('textarea'), cv = find('canvas');
-    let id;
-    const preview = () => {
-      const pose = PawClips.clips.sit.pose(0.42, id);
-      pose.root.yaw = -0.24;
+    const poses = dialog.querySelectorAll('[data-pose]'), play = find('.play-fitting');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let id, action, yaw, phase, playing, drag, request = 0, last = 0;
+    function preview() {
+      const pose = PawClips.clips[action].pose(phase, id);
+      pose.root.yaw += yaw;
       const frame = PawPaint.prepare(pose, { coat: id });
-      const { xmin, xmax, ymin, ymax } = frame.box;
-      const scale = 304 / Math.max(xmax - xmin, ymax - ymin);
+      // Keep the turntable axis and feet still across frames. Fit only
+      // when a long tail, an ear or a prop would leave the viewport.
+      const pet = PawRig.ANIMALS[id];
+      const k = (pet.tall ? 2.95 : action === 'signature' ? 3.22 : 3.75) * pet.scale;
+      const anchor = PawPaint.fit(frame.box, { x: 210, y: 210 + 33 * k, scale: k }, 420, 420, 17);
       const ctx = cv.getContext('2d');
-      ctx.clearRect(0, 0, 336, 336);
-      frame.draw(ctx, { x: 168 - scale * (xmin + xmax) / 2, y: 168 - scale * (ymin + ymax) / 2, scale });
+      ctx.clearRect(0, 0, 420, 420);
+      frame.draw(ctx, anchor);
+    }
+    function tick(now) {
+      if (!playing || !dialog.open) return;
+      if (now - last >= 40) {
+        const duration = action === 'walk' ? PawRig.ANIMALS[id].walk : PawClips.clips[action].duration;
+        phase = (phase + Math.min(0.085, (now - last) / 1000) / duration) % 1;
+        last = now;
+        preview();
+      }
+      request = requestAnimationFrame(tick);
+    }
+    function playback(on) {
+      cancelAnimationFrame(request);
+      playing = on;
+      play.textContent = on ? '暂停动作' : '播放动作';
+      last = performance.now();
+      if (on) request = requestAnimationFrame(tick);
+    }
+    function choose(key, draw = true) {
+      action = key;
+      phase = key === 'signature' ? PawRig.ANIMALS[id].stickerMoment : key === 'walk' ? 0.22 : 0.42;
+      for (const b of poses) b.setAttribute('aria-pressed', String(b.dataset.pose === key));
+      if (draw) preview();
+    }
+    for (const b of poses) b.onclick = () => choose(b.dataset.pose);
+    play.onclick = () => playback(!playing);
+    cv.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      drag = { id: e.pointerId, x: e.clientX, yaw };
+      cv.setPointerCapture(e.pointerId);
     };
+    cv.onpointermove = (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      yaw = drag.yaw + 2 * Math.PI * (e.clientX - drag.x) / Math.max(1, cv.clientWidth);
+      preview();
+    };
+    cv.onlostpointercapture = cv.onpointerup = cv.onpointercancel = (e) => {
+      if (drag?.id === e.pointerId) drag = null;
+    };
+    cv.ondblclick = () => { yaw = 0; preview(); };
+    cv.onkeydown = (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      yaw += (e.key === 'ArrowRight' ? 1 : -1) * Math.PI / 24;
+      preview();
+    };
+    dialog.addEventListener('close', () => {
+      drag = null;
+      playback(false);
+    });
     function apply(recipe, rebuild = false) {
       try {
         restore(id, JSON.stringify(recipe));
@@ -225,9 +287,12 @@
     refresh = () => { if (dialog.open) populate(); };
     return () => {
       id = current();
+      yaw = -0.24;
+      choose('sit', false);
       area.value = output.textContent = '';
       populate();
       dialog.showModal();
+      playback(!reduced.matches);
     };
   }
   window.PawCustomize = { setAccess, available, presets, resolveAnimal, effective, version, invalidate, parse, restore, serialize, mount };
