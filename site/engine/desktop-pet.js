@@ -90,6 +90,23 @@
     },
   };
 
+  function snack(p, age) {
+    const bite = ease((age - 0.7) / 0.31) * ease((2.58 - age) / 0.33);
+    const chew = (0.5 + 0.5 * cos(19 * age)) * bite;
+    const dip = ease(age / 0.73) * ease((2.55 - age) / 0.58);
+    p.snack = ease(age / 0.25) * ease((2.38 - age) / 1.27);
+    p.nod = -3.8 * dip + 1.8 * chew;
+    p.lean = -0.32 * dip;
+    p.lookY = -dip;
+    p.chew = chew;
+    p.open = 0.52 * chew;
+    p.puff = 0.54 * bite;
+    p.smile = ease((age - 1.6) / 0.62) * ease((3 - age) / 0.29);
+    p.blush = max(p.smile, 0.46 * bite);
+    p.belly = 0.41 * p.smile;
+    p.ear += 0.19 * chew;
+  }
+
   function dangle(p, pet, age) {
     const swing = sin(age * 8);
     p.gait = 0.5;
@@ -128,7 +145,7 @@
     pet.vy = request.vy;
     const air = request.air && action !== 'stretch';
     const paired = !air && Object.hasOwn(social, action);
-    const commanded = !air && (paired || Object.hasOwn(clips, action));
+    const commanded = !air && (paired || action === 'snack' || Object.hasOwn(clips, action));
     if (commanded || air) pet.restAt = now;
     const state = air ? 'air' : commanded ? action : resting((now - pet.restAt) * 0.001);
     const paw = state === 'pawLeft' || state === 'pawRight';
@@ -155,13 +172,14 @@
     // Clip duration getters for walk/run use the cursor's current species.
     // Resolve those two periods locally without changing the shared picker.
     const moving = state === 'walk' || state === 'run';
-    const clip = air || paired ? clips.idle : clips[state];
+    const clip = air || paired ? clips.idle : state === 'snack' ? clips.sit : clips[state];
     const duration = moving ? PawRig.ANIMALS[coat][state] : clip.duration;
     const age = max(0, now - pet.started) * 0.001;
     const phase = age / duration;
     const p = paired ? social[state](request, age) : clip.pose(clip.loop ? phase % 1 : phase, coat);
     const edge = state === 'idle' || state === 'sit' ? request.edge || 0 : 0;
     if (air) airborne(p, pet, age);
+    if (state === 'snack') snack(p, age);
     if (request.drag && state === 'stretch') dangle(p, pet, age);
     if (state === 'affection') {
       const purr = sin(Math.PI * min(1, phase)) ** 2;
@@ -199,11 +217,88 @@
     const fade = min(1, (now - pet.changed) / (fast ? 75 : 185));
     if (fade === 1) pet.from = null;
     pet.visible = pet.from ? PawClips.mix(pet.from, p, fade * fade * (3 - 2 * fade)) : p;
+    // The snack's trajectory is timed in seconds, not a cyclic clip angle.
+    if (state === 'snack') pet.visible.clock = age;
+    else pet.visible.snack = 0;
     if (!air) settle(pet.visible, request.land);
     return pet.visible;
   }
 
+  function renderYarn({ x, y, angle, scale, air }, ctx, clearSurface, limit) {
+    const size = min(limit, ceil(48 * scale));
+    const left = round(x - size / 2), top = round(y - 19 * scale - size / 2);
+    clearSurface(size);
+    ctx.save();
+    ctx.translate(x - left, y - top - 19 * scale);
+    ctx.scale(scale, scale);
+    if (!air) {
+      ctx.beginPath();
+      ctx.ellipse(0, 19, 17, 3.6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(65,32,46,.17)';
+      ctx.fill();
+    }
+    const yarn = ctx.createRadialGradient(-7, -10, 1, -4, -6, 27);
+    yarn.addColorStop(0, '#ffb899');
+    yarn.addColorStop(0.57, '#f76d63');
+    yarn.addColorStop(1, '#a72953');
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fillStyle = yarn;
+    ctx.fill();
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = '#fff8e9';
+    ctx.stroke();
+    ctx.clip();
+    ctx.rotate(angle);
+    // Crossing bundles rotate with the ball while the lighting stays fixed.
+    ctx.lineCap = 'round';
+    for (const [turn, offset, count] of [[-0.78, -14, 10], [1.82, 1, 5], [2.03, 7, 4]]) {
+      ctx.rotate(turn);
+      for (let i = 0; i < count; i++) {
+        const v = offset + i * 3.45;
+        ctx.beginPath();
+        ctx.moveTo(-19, v - 5);
+        ctx.bezierCurveTo(-9, v + 2, 8, v + 3, 19, v - 6);
+        ctx.lineWidth = 3.4;
+        ctx.strokeStyle = 'rgba(133,19,69,.48)';
+        ctx.stroke();
+        ctx.lineWidth = 2.55;
+        ctx.strokeStyle = yarn;
+        ctx.stroke();
+        ctx.lineWidth = 0.85;
+        ctx.strokeStyle = 'rgba(255,231,182,.74)';
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return { left, top, size, state: 'yarn' };
+  }
+
+  const font = '600 13px "Microsoft YaHei UI", sans-serif';
+  function caption(ctx, text, width, x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.roundRect(-width / 2, 0, width, 29, 14);
+    ctx.moveTo(-5, 28);
+    ctx.lineTo(0, 33);
+    ctx.lineTo(5, 28);
+    ctx.fillStyle = '#fff9ed';
+    ctx.strokeStyle = '#8d614e';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#4b302b';
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 15, width - 20);
+    ctx.restore();
+  }
+
   function renderPet(request, ctx, clearSurface, limit) {
+    if (request.id === 0) return renderYarn(request, ctx, clearSurface, limit);
     const pet = companion(request);
     const pose = animate(pet, request);
     // Prepare and immediately consume this geometry. A second prepare would
@@ -223,15 +318,27 @@
       b.ymax = max(b.ymax, y + 35);
     }
     const width = b.xmax - b.xmin, height = b.ymax - b.ymin;
-    const scale = min(k, (limit - 8) / max(width, height));
-    const size = min(limit, ceil((max(width, height) * scale + 8) / 32) * 32);
+    let label = 0;
+    if (request.notice) {
+      ctx.save();
+      ctx.font = font;
+      label = min(255, ceil(ctx.measureText(request.notice).width) + 24);
+      ctx.restore();
+    }
+    // The caption is in desktop units, independent of species proportions.
+    const zoom = label ? min(request.scale, (limit - 8) / label) : 0;
+    const extra = 38 * zoom;
+    const scale = min(k, (limit - 8) / width, (limit - 8 - extra) / height);
+    const extent = max(width * scale, height * scale + extra, label * zoom);
+    const size = min(limit, ceil((extent + 8) / 32) * 32);
     // Crop the layer, never the physics anchor. In particular a jump must
     // retain its authored lift; virtual desktop coordinates may be negative.
     const left = round(pet.x + (b.xmin + b.xmax) * scale / 2 - size / 2);
-    const top = round(pet.y + (b.ymin + b.ymax) * scale / 2 - size / 2);
+    const top = round(pet.y + (b.ymin + b.ymax) * scale / 2 - (size + extra) / 2);
     clearSurface(size);
     frame.draw(ctx, { x: pet.x - left, y: pet.y - top, scale });
     if (flash) PawPaint.sparks(ctx, hit.x - left, hit.y - top, seconds * 1.6, scale);
+    if (label) caption(ctx, request.notice, label, size / 2, pet.y + b.ymin * scale - top - extra, zoom);
     return { left, top, size, state: pet.state };
   }
 

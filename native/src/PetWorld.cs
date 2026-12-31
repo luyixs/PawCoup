@@ -13,10 +13,18 @@ sealed class PetLayer : Layer {
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr GetCapture();
     public Action<int,Point> Input;
+    public Action<IntPtr,bool> Drop;
+    public void Accept(bool enabled){FileFeeder.Accept(Handle,enabled);}
     public PetLayer():base(true){}
     public void EndCapture(){if(GetCapture()==Handle)ReleaseCapture();}
     public bool Hit(Point screen){return Opaque(screen.X-Origin.X,screen.Y-Origin.Y);}
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x233){
+            bool inside=FileFeeder.DropInside(m.WParam,point=>Opaque(point.X,point.Y));
+            if(Drop!=null)Drop(m.WParam,inside);
+            else FileFeeder.FeedAsync(m.WParam,false);
+            return;
+        }
         if(m.Msg==0x21){m.Result=(IntPtr)3;return;} // MA_NOACTIVATE
         if(m.Msg==0x84){
             long value=m.LParam.ToInt64();
@@ -59,7 +67,10 @@ sealed class PetEntity {
     public bool Perch,Lead;
     public int Face;
     public double Space;
-    public long SocialAfter;
+    public long SocialAfter,NoticeUntil,NextPounce,RenderedAt=-1;
+    public string Notice="";
+    public bool Chasing;
+    public double AngleRoll;
     public Point Down,Last,Hit;
     public double GrabX,GrabY,Arc,Angle,Peak,Start;
     public long Moved,PassAt,HoverAt,Cooldown,OrbitAt;
@@ -69,15 +80,17 @@ sealed class PetEntity {
         Id=id;Coat=coat;X=area.Right-150;Y=area.Bottom;
     }
     public void Play(string action,long now,int duration){
+        if(action!="run")Chasing=false;
         Action=action;Stamp=now;Until=now+duration;Due=0;
     }
     public string Request(int seq,long now){
         return string.Format(CultureInfo.InvariantCulture,
             "drawPet {{\"seq\":{0},\"id\":{1},\"coat\":\"{2}\",\"x\":{3:0.##},\"y\":{4:0.##},"+
             "\"vx\":{5:0.##},\"vy\":{6:0.##},\"scale\":{7:0.###},\"now\":{8},\"action\":\"{9}\",\"stamp\":{10},"+
-            "\"air\":{11},\"land\":{12},\"edge\":{13},\"hitX\":{14},\"hitY\":{15},\"drag\":{16},\"face\":{17},\"lead\":{18},\"space\":{19:0.##}}}",
+            "\"air\":{11},\"land\":{12},\"edge\":{13},\"hitX\":{14},\"hitY\":{15},\"drag\":{16},\"face\":{17},\"lead\":{18},\"space\":{19:0.##},\"angle\":{20:0.####},\"notice\":\"{21}\"}}",
             seq,Id,Coat,X,Y,Vx,Vy,Scale,now,Action,Stamp,
-            Initialized&&Support==null?"true":"false",now-Land<430?now-Land:-1,now<EdgeUntil?Edge:0,Hit.X,Hit.Y,Dragging?"true":"false",Face,Lead?"true":"false",Space);
+            Initialized&&Support==null?"true":"false",now-Land<430?now-Land:-1,now<EdgeUntil?Edge:0,Hit.X,Hit.Y,Dragging?"true":"false",Face,Lead?"true":"false",Space,AngleRoll,
+            now<NoticeUntil?Notice:"");
     }
 }
 
@@ -92,9 +105,21 @@ sealed class PetWorld : IDisposable {
     public bool Perch=true;
     int turn;
     readonly Stopwatch inputTime=Stopwatch.StartNew();
+    // The toy uses the same sprite transport, never a roster slot.
+    PetEntity yarn;
+    public bool HasYarn {get{return yarn!=null;}}
+    public Action<PetEntity,IntPtr,bool> Feed;
+    public void AcceptFiles(bool on){foreach(var pet in pets)pet.Layer.Accept(on);}
+    public bool CanFeed(PetEntity p){return p.Id!=0&&pets.Contains(p)&&!p.Pressed&&p.NoticeUntil<=clock;}
+    public void Notify(PetEntity p,string text,int duration){
+        // Notices are fixed host strings, never file paths or exception text.
+        p.Notice=text.Replace("\\","").Replace("\"","").Replace("\n"," ").Replace("\r"," ");
+        p.NoticeUntil=clock+duration;p.Due=0;
+    }
     public Action<PetEntity> Context;
     public Action<PetEntity> Interacted;
     void Bind(PetEntity pet){
+        pet.Layer.Drop=(drop,inside)=>Feed(pet,drop,inside);
         pet.Layer.Input=(message,point)=>Input(pet,message,point);
     }
     public PetWorld(List<PetSlot> slots){Reconcile(slots);}
@@ -129,6 +154,7 @@ sealed class PetWorld : IDisposable {
     }
     public void Command(PetEntity p,string name){
         if(!pets.Contains(p)||p.Pressed)return;
+        p.Chasing=false;
         p.SocialAfter=clock+12000;
         if(name=="floor"||name=="window"){
             if(!Jump(p,name=="floor",false))p.Play("reaction",clock,Duration("reaction"));
@@ -180,15 +206,19 @@ sealed class PetWorld : IDisposable {
             Drag(p,at,now);
             bool tap=!p.Dragging;
             Release(p,true);
-            if(tap){p.Hit=at;Command(p,at.X<p.X?"pawLeft":"pawRight");}
+            if(tap&&p==yarn){
+                p.Support=null;p.Vx=210*p.Scale;p.Vy=-275*p.Scale;
+            }else if(tap){p.Hit=at;Command(p,at.X<p.X?"pawLeft":"pawRight");}
             return;
         }
         if(!p.Layer.Hit(at))return;
         if(msg==0x201){
+            p.Chasing=false;
             p.Down=p.Last=at;p.Pressed=true;p.Moved=now;
             p.GrabX=(p.X-at.X)/p.Scale;p.GrabY=(p.Y-at.Y)/p.Scale;
             if(p.Support!=null){p.Vx=0;p.Play("",clock,0);}
-        }else if(msg==0x203)Command(p,"signature");
+        }else if(p==yarn)return;
+        else if(msg==0x203)Command(p,"signature");
         else if(msg==0x20A)Command(p,"roll");
         else if(msg==0x205&&Context!=null)Context(p);
     }
@@ -421,8 +451,95 @@ sealed class PetWorld : IDisposable {
             Pair(a,face,first,action,duration);Pair(b,-face,!first,action,duration);
         }
     }
+    public void ToggleYarn(){
+        if(yarn!=null){
+            Release(yarn,false);yarn.Layer.Dispose();yarn=null;
+            foreach(var pet in pets)StopChase(pet);
+            return;
+        }
+        var lead=Primary;
+        yarn=new PetEntity(0,lead.Coat,Screen.FromPoint(Cursor.Position).WorkingArea){
+            X=lead.X-96*lead.Scale,Y=lead.Y-130*lead.Scale,
+            Vx=130*lead.Scale,Initialized=true,Scale=lead.Scale
+        };
+        Bind(yarn);yarn.Layer.Drop=null;
+    }
+    static double BallRadius(PetEntity ball){return 19*ball.Scale;}
+    void BallStep(double dt,Point pointer){
+        var b=yarn;
+        if(b.Pressed){
+            Drag(b,pointer,inputTime.ElapsedMilliseconds);
+            if(Win.GetAsyncKeyState(1)>=0)Input(b,0x202,pointer);
+            return;
+        }
+        if(b.Support!=null){
+            Surface s=Find(b.Support,b.OffsetX);
+            b.Support=s;
+            if(s!=null){
+                b.Scale=SizeAt(s);b.X=s.OriginX+b.OffsetX;b.Y=s.Y;
+                b.Vx*=Math.Exp(-1.18*dt);
+                if(Math.Abs(b.Vx)<3)b.Vx=0;
+            }
+        }
+        double prev=b.Y;
+        b.X+=b.Vx*dt;b.AngleRoll+=b.Vx*dt/BallRadius(b);
+        var area=Floor(b.X,b.Y);
+        b.Scale=SizeAt(area);
+        double radius=BallRadius(b);
+        if(b.X<area.Left+radius||b.X>area.Right-radius){
+            int sign=b.X<area.Left+radius?-1:1;
+            var next=Floor(b.X+sign*(radius+2),b.Y);
+            if(area==next||Math.Abs(area.Y-next.Y)>48*b.Scale){
+                b.X=Clamp(b.X,area.Left+radius,area.Right-radius);b.Vx*=-.68;
+            }
+        }
+        if(b.Support!=null){
+            b.OffsetX=b.X-b.Support.OriginX;
+            if(b.X>=b.Support.Left&&b.X<b.Support.Right)return;
+            b.Support=null;
+        }
+        b.Vy+=1650*b.Scale*dt;b.Y+=b.Vy*dt;
+        if(b.Y<area.Area.Top+2*radius){b.Y=area.Area.Top+2*radius;b.Vy=Math.Abs(b.Vy)*.5;}
+        Surface landing=null;
+        foreach(var s in surfaces){
+            if(!Eligible(s)||b.X<s.Left||b.X>=s.Right||prev>s.Y||b.Y<s.Y)continue;
+            if(landing==null||s.Y<landing.Y)landing=s;
+        }
+        if(landing==null&&b.Y>=area.Y)landing=area;
+        if(landing==null)return;
+        b.Y=landing.Y;
+        if(b.Vy>155*b.Scale)b.Vy*=-.48;
+        else{b.Vy=0;b.Support=landing;b.OffsetX=b.X-landing.OriginX;}
+    }
+    void StopChase(PetEntity p){
+        if(!p.Chasing)return;
+        if(p.Action=="run"){p.Play("",clock,0);p.Vx=0;}
+        p.Chasing=false;
+    }
+    void Chase(PetEntity p){
+        var b=yarn;
+        double dx=b.X-p.X;
+        if(p.Support==null||b.Pressed||p.Pressed||clock<p.NextPounce||
+            (!Available(p)&&!p.Chasing)||Sleeping(p)||Math.Abs(dx)>490*p.Scale||
+            Math.Abs(b.Y-p.Y)>75*p.Scale||b.X<p.Support.Left||b.X>=p.Support.Right){
+            StopChase(p);return;
+        }
+        int sign=dx<0?-1:1;
+        if(Math.Abs(dx)<63*p.Scale&&Math.Abs(b.Y-p.Y)<42*p.Scale){
+            p.Chasing=false;p.Vx=0;p.NextPounce=clock+1750;
+            p.Hit=new Point((int)b.X,(int)(b.Y-BallRadius(b)));
+            string swipe=sign<0?"pawLeft":"pawRight";
+            p.Play(swipe,clock,Duration(swipe));
+            b.Support=null;b.Vx=sign*random.Next(232,370)*b.Scale;b.Vy=-210*b.Scale;b.Due=0;
+            return;
+        }
+        if(Math.Abs(b.Vx)<6&&!p.Chasing)return;
+        if(!p.Chasing){p.Play("run",clock,900);p.Chasing=true;}
+        p.Until=clock+900;p.Vx=sign*164*p.Scale;
+    }
     public void Pause(){
         sampler.Paused=true;
+        if(yarn!=null){Release(yarn,false);yarn.Layer.Hide();yarn.Due=0;}
         last=-1;
         foreach(var p in pets){Release(p,false);p.Layer.Hide();p.Due=0;p.Orbit=false;p.HoverAt=0;}
     }
@@ -433,6 +550,7 @@ sealed class PetWorld : IDisposable {
         surfaces=sampler.Snapshot;
         if(surfaces.Length==0)return;
         var pointer=Cursor.Position;
+        if(yarn!=null)BallStep(elapsed*.001,pointer);
         foreach(var p in pets){
             if(p.Action!=""&&clock>=p.Until){p.Face=0;p.Play("",clock,0);}
             if(p.Pressed){
@@ -441,21 +559,26 @@ sealed class PetWorld : IDisposable {
                 if(Win.GetAsyncKeyState(1)>=0)Input(p,0x202,pointer);
                 else continue;
             }
+            if(yarn!=null)Chase(p);
             Physics(p,elapsed*.001);
             Gesture(p,pointer);
         }
         if(pets.Count>1)Social(elapsed*.001);
     }
     public PetEntity Next(){
-        for(int i=0;i<pets.Count;i++){
-            turn=(turn+1)%pets.Count;
-            var p=pets[turn];
-            if(p.Due>clock)continue;
-            p.Due=clock+(p.Support!=null&&clock-p.Land>=430&&(p.Action==""||p.Action=="sleep")?32:15);
+        int count=pets.Count+(yarn==null?0:1);
+        for(int i=0;i<count;i++){
+            turn=(turn+1)%count;
+            var p=turn==pets.Count?yarn:pets[turn];
+            // A mouse event can dirty the pose during a frame. Never let
+            // it requeue the same sprite until the simulation advances.
+            if(p.Due>clock||p.RenderedAt==clock)continue;
+            p.RenderedAt=clock;
+            p.Due=clock+(p.Support!=null&&(p!=yarn||p.Vx==0)&&clock-p.Land>=430&&(p.Action==""||p.Action=="sleep")?30:15);
             return p;
         }
         return null;
     }
     public string Request(PetEntity p,int seq){return p.Request(seq,clock);}
-    public void Dispose(){Pause();sampler.Dispose();foreach(var p in pets)p.Layer.Dispose();pets.Clear();}
+    public void Dispose(){Pause();sampler.Dispose();if(yarn!=null)yarn.Layer.Dispose();foreach(var p in pets)p.Layer.Dispose();pets.Clear();}
 }

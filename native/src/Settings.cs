@@ -80,7 +80,7 @@ sealed partial class PawCoupApp {
         catch(Exception ex){Post("settingNote 阵容未保存 · "+ex.Message);SendRoster();return;}
         roster=next;
         if(drawingPet!=null&&drawingPet.Id==id){drawingPet=null;waiting=false;}
-        if(world!=null)world.Reconcile(roster);
+        if(world!=null){world.Reconcile(roster);world.AcceptFiles(FileFeed);}
         if(op=="petRemove"||op=="petCoat")Post("forgetPet "+id);
         SendRoster();
     }
@@ -176,7 +176,12 @@ sealed partial class PawCoupApp {
         world.PetScale=PetPercent/100.0;
         world.Perch=PerchEnabled;
     }
+    bool FileFeed {get{return Option("fileFeed","0")=="1";}}
+    void SendPetTools(){
+        Post("petTools "+(FileFeed?1:0)+" "+(world!=null&&world.HasYarn?1:0));
+    }
     void SendPetSettings(){
+        SendPetTools();
         SendRoster();
         Post("petSettings "+PetKey+" "+(PerchEnabled?1:0)+" "+PetPercent+" "+(PetsVisible?1:0));
         if(enabled&&WithPets&&!petKeyRegistered)
@@ -269,6 +274,15 @@ sealed partial class PawCoupApp {
                 case "petHotkey":case "perchEnabled":case "petScale":case "petVisible":
                     if(p.Length==2)SavePetSetting(p[0],p[1]);
                     return true;
+                case "fileFeed":
+                    if((p.Length==2&&p[1]=="0")||(p.Length==3&&p[1]=="1"&&p[2]=="confirmed")){
+                        options["fileFeed"]=p[1];
+                        try{SaveOptions();if(world!=null)world.AcceptFiles(FileFeed);}
+                        finally{SendPetTools();}
+                    }
+                    return true;
+                case "yarn":Toy();return true;
+                case "snack":if(CanPlay)world.Perform("snack");return true;
                 case "watchPets":watchPets=p.Length==2&&p[1]=="1";if(watchPets)SendRoster();return true;
                 case "petAdd":if(p.Length==2)ChangeRoster(p[0],0,p[1]);return true;
                 case "petRemove":case "petCoat":case "petPerch":case "petEdit":

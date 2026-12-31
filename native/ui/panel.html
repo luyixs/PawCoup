@@ -108,6 +108,10 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
 #rosterCard .member label{display:flex;gap:4px;align-items:center;font-size:13px}
 #rosterCard .member button{padding:3px 10px;font-size:13px}
 #rosterCard button:disabled{cursor:not-allowed}
+#feedConsent p{line-height:1.7}
+#feedConsent .tools{justify-content:flex-end;margin-bottom:0}
+#feedConsent button{font-size:14px;padding:5px 14px}
+#confirmFeed{background:var(--ink);color:white}
 #inputStatus{display:block;font-size:13px;line-height:1.7;margin-top:4px;user-select:text}
 #sampleBadge{background:#fff;border:1px solid #999991;border-radius:18px;padding:6px 13px;font-weight:650;box-shadow:0 3px 9px #0001}
 #colors button{width:40px;height:40px;border:2px solid white;box-shadow:inset 0 0 0 1px #0002}
@@ -200,6 +204,12 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
      <output id="petPercent" for="petScale">100%</output></div>
    <div class="tools"><button id="recallPets">召回到当前屏幕任务栏</button></div>
    <p>在独立桌宠或混合模式下，按住伙伴拖动，松手抛出。双击看招牌动作，右键打开伙伴菜单。</p>
+   <div class="tools">
+     <button id="yarn" disabled>放出毛线球</button>
+     <button id="snack" disabled>投喂零食</button>
+   </div>
+   <label class="pair">拖文件喂宠（移入回收站）<input class="toggle" id="fileFeed" type="checkbox" aria-describedby="feedHint"></label>
+   <p id="feedHint">默认关闭。开启后，拖文件到伙伴身上松手会将文件移入 Windows 回收站。每次最多 5 个普通本地文件。</p>
    <section id="rosterCard" aria-labelledby="rosterTitle">
      <div class="heading"><h3 id="rosterTitle">桌面伙伴阵容 <span id="rosterCount"></span></h3>
        <button id="recallPrimary">召集到主屏任务栏</button></div>
@@ -272,6 +282,17 @@ header{height:63px}footer{min-height:60px}main{padding:12px 0;min-height:calc(10
    <div class="tools"><button id="resetBreak">重新计时</button><button id="skipBreak">跳过本次</button></div>
  </div>
  <output id="settingNote" role="status"></output>
+</dialog>
+<dialog id="feedConsent" aria-labelledby="feedTitle" aria-describedby="feedDetails">
+ <h2 id="feedTitle">开启拖文件喂宠？</h2>
+ <div id="feedDetails">
+   <p>把文件拖到桌宠身上松手，文件会从原位置移入 Windows 回收站，操作时不再逐次确认。你可以在清空回收站前还原。</p>
+   <p>仅接受同一台电脑同一固定 NTFS 卷上的普通文件，每次最多 5 个、合计 32 MiB。拒绝驱动器、文件夹、系统目录、快捷方式和只读文件。无法确认回收站配额时也会拒绝。</p>
+ </div>
+ <form method="dialog" class="tools">
+   <button value="cancel" autofocus>暂不开启</button>
+   <button value="enable" id="confirmFeed">我已了解，开启</button>
+ </form>
 </dialog>
 <dialog id="info" aria-labelledby="infoTitle">
  <div class="heading"><h2 id="infoTitle"></h2><form method="dialog"><button aria-label="关闭" autofocus>×</button></form></div>

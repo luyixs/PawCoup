@@ -98,6 +98,7 @@
   $('atelier').onclose = flushLooks;
   function renderStatus() {
     const hidden = !$('petVisible').checked;
+    $('yarn').disabled = $('snack').disabled = !active || config.mode === 'cursor' || hidden;
     $('status').textContent = !active ? '预览中 · 系统光标未更改'
       : config.mode === 'pet' ? (hidden ? '桌宠已隐藏' : '桌宠陪伴中')
       : config.mode === 'hybrid' ? (hidden ? '光标已启用 · 桌宠已隐藏' : '光标与桌宠已启用')
@@ -209,6 +210,19 @@
   $('petScale').onchange = () => send('petScale ' + $('petScale').value);
   $('recallPets').onclick = () => send('recallPets');
   $('recallPrimary').onclick = () => send('recallPrimary');
+  $('yarn').onclick = () => send('yarn');
+  $('snack').onclick = () => send('snack');
+  $('fileFeed').onchange = () => {
+    if (!$('fileFeed').checked) return send('fileFeed 0');
+    // Wait for explicit consent and the host's saved value before showing "on".
+    $('fileFeed').checked = false;
+    const dialog = $('feedConsent');
+    dialog.returnValue = 'cancel';
+    dialog.showModal();
+  };
+  $('feedConsent').onclose = () => {
+    if ($('feedConsent').returnValue === 'enable') send('fileFeed 1 confirmed');
+  };
   const memberRows = new Map();
   function animalOptions() {
     return ids.map((id) => new Option(animals[id].label, id));
@@ -523,6 +537,11 @@
       } else if (data === 'resetPets') PawPetWorld.reset();
       else if (data.startsWith('forgetPet ')) PawPetWorld.forget(Number(data.slice(10)));
       else if (data.startsWith('petRoster ')) updateRoster(data.slice(10));
+      else if (data.startsWith('petTools ')) {
+        const [, feed, ball] = data.split(' ');
+        $('fileFeed').checked = feed === '1';
+        $('yarn').textContent = ball === '1' ? '收回毛线球' : '放出毛线球';
+      }
       else if (data.startsWith('petAtelier ')) openAtelier(data.split(' ')[1]);
       else if (data.startsWith('petSettings ')) {
         const [, key, perch, percent, visible] = data.split(' ');

@@ -2004,6 +2004,46 @@
         headSpin(Z),
       );
     }
+    if (p.snack > 0.025) {
+      // A treat lands just in front of the paws, then travels to the actual
+      // muzzle as the head dips. Family 4 leaves the feet on their platform.
+      bone = 'Snack';
+      const unit = p.snack;
+      const approach = sat((p.clock - 0.37) / 0.62);
+      const u = approach * approach * (3 - 2 * approach);
+      const rim = duck ? 12 : capy || chick ? 8 : dog || pig ? 7 : 4;
+      const lips = hh(0, pig ? -15 : bird ? -10 : -9, hz + rim + 3.1 * unit);
+      const at = lerp(P(19, 6 + 13 * (1 - sat(p.clock * 4)), 38), lips, u);
+      at.y += 6.2 * sin(Math.PI * u);
+      const pt = (x, y, z = 0) => add(at, P(x * unit, y * unit, z * unit));
+      const morsel = (x, y, z, w, h, d, col, angle = 0) =>
+        oval(pt(x, y, z), [w * unit, h * unit, d * unit], col, 4, 0.35, 0, frame(0, 0, angle));
+      if (panda || bun) {
+        const skin = panda ? '#9ac63f' : '#ff8d2c';
+        tube(pt(-4, -4), pt(2, 2), 1.2 * unit, 4.5 * unit, skin, 4, 0.25);
+        morsel(5, 6, 0, 2, 4.1, 1.5, '#558f3b', -0.75);
+        morsel(1, 6, 0, 1.6, 3.8, 1.5, '#a4cf46', 0.32);
+        if (panda) morsel(0, -0.4, 2.5, 3.9, 0.79, 1, '#e5ef88', -0.69);
+      } else if (ham) {
+        morsel(0, 0, 0, 4.3, 6.5, 3.5, '#693d2e', -0.41);
+        morsel(0, 0, 2.8, 1.13, 5.9, 1.5, '#fff1c0', -0.41);
+      } else if (chick || duck) {
+        for (const d of [-1, 0, 1])
+          morsel(d * 4.1, d === 0 ? 1.2 : -1, 0, 2.1, 3.2, 2.6,
+            chick ? '#ffdf89' : '#7dc846', -d * 0.58);
+      } else if (dog || beaver) {
+        morsel(0, 0, 0, 7, 3.9, 3.1, dog ? '#eeb25d' : '#aa623f', 0.16);
+        for (const d of dirs) {
+          if (dog) {
+            for (const j of dirs) morsel(d * 6, d + j * 2.2, 0, 2.5, 2.7, 2.6, '#eeb25d');
+          } else morsel(d * 5, d, 1.3, 1.6, 3.4, 2.3, '#ffd594', 0.16);
+        }
+      } else {
+        morsel(0, 0, 0, 6.4, 5.7, 5.8, capy ? '#ff9526' : '#e4464c');
+        morsel(2.1, 5.9, 0.3, 4, 1.7, 2.2, '#67ae49', 0.48);
+        morsel(-2.9, 2.2, 4.5, 0.94, 1.8, 0.79, '#ffdfac', -0.63);
+      }
+    }
     if (outfit && [outfit.head, outfit.face, outfit.neck].some((item) => item && item !== 'none')) {
       bone = 'Head';
       // Front support of the neutral eyeball, including its yaw and roll.

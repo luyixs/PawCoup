@@ -61,6 +61,7 @@
     aimX: 0,
     aimY: 0,
     aimReach: 0,
+    snack: 0,
     prop: 0,
     chew: 0,
     wash: 0,

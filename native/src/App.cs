@@ -69,8 +69,33 @@ sealed partial class PawCoupApp : Form {
         if(world!=null)return;
         world=new PetWorld(roster);
         world.Context=PetMenu;
+        world.Feed=FeedDrop;world.AcceptFiles(FileFeed);
         world.Interacted=p=>Bump("petHits_"+p.Coat);
         ApplyPetSettings();RegisterPetHotkey();UpdateVisibility();
+    }
+    readonly ToolStripMenuItem toyMenu=new ToolStripMenuItem();
+    readonly ToolStripMenuItem snackMenu=new ToolStripMenuItem("投喂零食");
+    bool CanPlay {get{return world!=null&&PetsVisible&&!SessionPaused&&!muted&&enabled;}}
+    async void FeedDrop(PetEntity pet,IntPtr drop,bool inside){
+        var owner=world;
+        bool allowed=inside&&CanPlay&&FileFeed&&owner.CanFeed(pet);
+        try{
+            string error=await FileFeeder.FeedAsync(drop,allowed);
+            if(closing||!allowed)return;
+            string text=error??"真香！已放入回收站 · 可以还原";
+            if(world==owner&&world.FindPet(pet.Id)==pet){
+                world.Notify(pet,text,4000);
+                if(error==null)world.Command(pet,"snack");
+            }
+            Post("note "+text);
+        }catch{
+            if(!closing)Post("note 投喂失败，请检查原位置与回收站。");
+        }
+    }
+    void Toy(){
+        if(!CanPlay)return;
+        if(drawingPet!=null&&drawingPet.Id==0){drawingPet=null;waiting=false;}
+        world.ToggleYarn();SendPetTools();
     }
     void UpdateVisibility(){
         if(world!=null&&(!PetsVisible||SessionPaused||muted)){
@@ -110,6 +135,8 @@ sealed partial class PawCoupApp : Form {
                 delegate{if(owner==world)owner.Command(p,key);});
         }
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("投喂零食",null,delegate{if(owner==world&&CanPlay)owner.Command(p,"snack");});
+        menu.Items.Add(owner.HasYarn?"收回毛线球":"放出毛线球",null,delegate{Toy();});
         menu.Items.Add("跳到任务栏",null,delegate{if(owner==world)owner.Command(p,"floor");});
         menu.Items.Add("随机跳上窗口",null,delegate{if(owner==world)owner.Command(p,"window");}).Enabled=PerchEnabled&&p.Perch;
         bool perchWasOn=PerchEnabled;
@@ -327,6 +354,13 @@ sealed partial class PawCoupApp : Form {
             choice.Tag=id;modeMenu.DropDownItems.Add(choice);
         }
         menu.Items.Add(modeMenu);
+        toyMenu.Click+=delegate{Toy();};
+        snackMenu.Click+=delegate{if(CanPlay)world.Perform("snack");};
+        menu.Items.Add(toyMenu);menu.Items.Add(snackMenu);
+        menu.Opening+=delegate{
+            toyMenu.Enabled=snackMenu.Enabled=CanPlay;
+            toyMenu.Text=world!=null&&world.HasYarn?"收回毛线球":"放出毛线球";
+        };
         menu.Items.Add("打开离线网站",null,delegate{Open("play");});
         menu.Items.Add(partners);menu.Items.Add(performancesMenu);
         var conf=new ToolStripMenuItem("配置");
